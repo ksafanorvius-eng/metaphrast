@@ -1,0 +1,11 @@
+{
+  // Код, который выполняет Node: фейковый сервер модели, E2E-тесты Playwright, конфиги.
+  // Отдельно от tsconfig.json, чтобы типы Node не попали в код расширения.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["node", "chrome"],
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true
+  },
+  "include": ["tests/e2e", "tests/mock-server", "playwright.config.ts", "vitest.config.ts"]
+}

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Python (programming language) — test article</title>
+  <style>
+    body { font: 16px/1.5 sans-serif; max-width: 760px; margin: 2em auto; }
+    td, th { border: 1px solid #ccc; padding: 4px; vertical-align: top; }
+  </style>
+</head>
+<body>
+  <h1 id="title">Python (programming language)</h1>
+  <p id="intro">Python is a <a id="intro-link" href="#high-level">high-level</a>, <b>general-purpose</b> programming language.
+    Its design philosophy emphasizes <i>code readability</i> with the use of significant indentation.<sup><a href="#cite-1">[1]</a></sup></p>
+
+  <table>
+    <tr><th>Type</th><th>Description</th></tr>
+    <tr>
+      <td><code>float</code></td>
+      <td id="mixed-cell">64-bit <a href="#double">double-precision floating-point number</a> with 53 bits of precision.
+        Python's built-in type <code>memoryview</code> does support 32-bit floats.
+        <p>Most implementations of Python choose double.</p></td>
+    </tr>
+  </table>
+
+  <div id="long"></div>
+  <script>
+    // Длинная страница: 80 абзацев, чтобы перевод шёл много пачек подряд.
+    const long = document.getElementById('long');
+    for (let i = 1; i <= 80; i++) {
+      const p = document.createElement('p');
+      p.id = `p${i}`;
+      p.append(
+        `Paragraph ${i}. Guido van Rossum began working on Python in the late 1980s as a successor to the `,
+        Object.assign(document.createElement('a'), { href: `#abc${i}`, textContent: 'ABC programming language' }),
+        '. Python 3.0, released in 2008, was a major revision not completely backward-compatible with earlier versions.',
+      );
+      long.append(p);
+    }
+  </script>
+</body>
+</html>

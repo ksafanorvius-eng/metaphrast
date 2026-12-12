@@ -1,0 +1,570 @@
+/**
+ * Content script: собирает блоки, отправляет пачки в service worker, вставляет переводы.
+ * О сервере модели ничего не знает. Внедряется по запросу через chrome.scripting.executeScript.
+ *
+ * Переводится вся страница: блоки в зоне видимости (экран + один экран вниз) идут с высоким
+ * приоритетом, остальные — с низким. При прокрутке приоритет ещё не начатых пачек меняется.
+ * Пока перевод включён, новые блоки (ленты, SPA) находит MutationObserver и переводит сам;
+ * блок, который сайт перерисовал, переводится заново — обычно прямо из кэша.
+ */
+import { PartsAssembler, makeBatches } from './batcher';
+import { collectBlocks, isExcluded, wrapRun } from './collector';
+import { DomWatcher, ViewportWatcher, analyzeMutations, isNearViewport, type VisibilityChange } from './observers';
+import { ID_ATTR, Renderer } from './renderer';
+import { SelectionCard } from './selection-card';
+import { segment } from './segmenter';
+import { UNKNOWN_LANG, hasLetters, isChinese, normalizeLangCode } from '../shared/lang';
+import { stripMarkers } from '../shared/markers';
+import {
+  PORT_NAME,
+  type ContentCommand,
+  type ContentToWorker,
+  type Priority,
+  type WorkerToContent,
+} from '../shared/messages';
+import { isDisplayMode, type DisplayMode } from '../shared/settings';
+import type { BatchItem, TranslationProgress } from '../shared/types';
+
+const LOG = '[lm-translate]';
+const LANG_SAMPLE_CHARS = 2000;
+/** Сколько раз переводить заново блок, который сайт снова и снова перерисовывает. */
+const MAX_RETRANSLATIONS = 5;
+/** Ограничение на «Перевести выделенное». */
+const MAX_SELECTION_CHARS = 20_000;
+
+/** Язык текста через chrome.i18n.detectLanguage; UNKNOWN_LANG, если определить не удалось. */
+async function detectTextLanguage(sample: string): Promise<string> {
+  if (!sample.trim()) return UNKNOWN_LANG;
+  try {
+    const result = await chrome.i18n.detectLanguage(sample.slice(0, LANG_SAMPLE_CHARS));
+    const best = [...result.languages].sort((a, b) => b.percentage - a.percentage)[0];
+    return normalizeLangCode(best?.language);
+  } catch (err) {
+    console.warn(LOG, 'Не удалось определить язык:', err);
+    return UNKNOWN_LANG;
+  }
+}
+
+/** Язык страницы: `<html lang>`, затем chrome.i18n.detectLanguage по выборке текста. */
+async function detectPageLanguage(sample: string): Promise<string> {
+  const declared = normalizeLangCode(document.documentElement.lang);
+  if (declared !== UNKNOWN_LANG) return declared;
+  return detectTextLanguage(sample);
+}
+
+function rangeOf(nodes: readonly Node[]): Range {
+  const range = document.createRange();
+  range.setStartBefore(nodes[0]!);
+  range.setEndAfter(nodes[nodes.length - 1]!);
+  return range;
+}
+
+/** Части переводов склеиваются пробелом; для китайского и японского — без пробела. */
+function joinerFor(lang: string): string {
+  return isChinese(lang) || lang === 'ja' ? '' : ' ';
+}
+
+interface BatchState {
+  /** Всё содержимое пачки — чтобы после перезапуска service worker отправить недополученное заново. */
+  items: BatchItem[];
+  received: Set<string>;
+  blockIds: Set<string>;
+  priority: Priority;
+  sourceLang: string;
+  targetLang: string;
+  /** Пачка перевода выделенного: номер задания (SelectionJob.seq). */
+  selection?: number;
+}
+
+/** «Перевести выделенное»: абзацы выделения и их переводы по мере готовности. */
+interface SelectionJob {
+  seq: number;
+  assembler: PartsAssembler;
+  translations: (string | null)[];
+  batchIds: Set<string>;
+  error: string | null;
+}
+
+/** Сколько раз подряд переподключаться, если порт рвётся, не успев ничего передать. */
+const MAX_RECONNECTS = 3;
+
+function main(): void {
+  const renderer = new Renderer();
+  let assembler = new PartsAssembler();
+  /** Пачки, отправленные в service worker и ещё не завершённые. */
+  const batches = new Map<string, BatchState>();
+  const batchesOfBlock = new Map<string, Set<string>>();
+  /** Блоки в зоне приоритета по данным IntersectionObserver. */
+  const nearBlocks = new Set<string>();
+  let watcher = new ViewportWatcher(onVisibility);
+  const dom = new DomWatcher(document.body, onDomChange);
+  /** Сколько раз сайт перерисовывал блок; после MAX_RETRANSLATIONS блок больше не трогаем. */
+  const retranslations = new WeakMap<Element, number>();
+  const unstable = new WeakSet<Element>();
+  const card = new SelectionCard();
+  let selectionJob: SelectionJob | null = null;
+  let selectionSeq = 0;
+  let port: chrome.runtime.Port | null = null;
+  let targetLang: string | null = null;
+  let sourceLang: string | null = null;
+  let maxBatchTokens = 2000;
+  let lastError: string | null = null;
+  let batchCounter = 0;
+  let reconnects = 0;
+  /** Перевод включён: новые блоки на странице переводятся сами. «Стоп» и «Показать оригинал» выключают. */
+  let active = false;
+
+  card.onClose = () => (selectionJob = null);
+
+  const progress = (): TranslationProgress => ({
+    ...renderer.stats(),
+    showingOriginal: renderer.showingOriginal,
+    lastError,
+  });
+
+  function post(message: ContentToWorker): void {
+    getPort().postMessage(message);
+  }
+
+  // ---------- Приоритеты ----------
+
+  function onVisibility(changes: VisibilityChange[]): void {
+    const touched = new Set<string>();
+    for (const { el, near } of changes) {
+      const id = el.getAttribute(ID_ATTR);
+      if (!id) continue;
+      if (near) nearBlocks.add(id);
+      else nearBlocks.delete(id);
+      for (const batchId of batchesOfBlock.get(id) ?? []) touched.add(batchId);
+    }
+    for (const batchId of touched) {
+      const state = batches.get(batchId);
+      if (!state) continue;
+      const wanted: Priority = [...state.blockIds].some((id) => nearBlocks.has(id)) ? 'high' : 'low';
+      if (wanted === state.priority) continue;
+      state.priority = wanted;
+      if (port) post({ type: 'reprioritize', batchId, priority: wanted });
+    }
+  }
+
+  // ---------- Поиск блоков ----------
+
+  /**
+   * Находит новые блоки в корнях и берёт их под управление.
+   * Сначала геометрия всех блоков (одно чтение раскладки), потом изменения DOM.
+   */
+  function collectNew(roots: readonly Element[], includeRoot: boolean): { near: BatchItem[]; far: BatchItem[] } {
+    const near: BatchItem[] = [];
+    const far: BatchItem[] = [];
+    const found = roots
+      .flatMap((root) => collectBlocks(root, { targetLang: targetLang!, includeRoot }))
+      .filter((block) => !unstable.has(block.el))
+      .map((block) => ({ ...block, near: isNearViewport(block.run ? rangeOf(block.run) : block.el) }));
+    dom.quiet(() => {
+      for (const block of found) {
+        // Прогон текста в смешанном элементе (ячейка с текстом и абзацем) — оборачиваем, чтобы было что заменять.
+        const el = block.run ? wrapRun(block.run) : block.el;
+        const seg = segment(el);
+        if (!hasLetters(stripMarkers(seg.text))) continue;
+        const id = renderer.register(el, seg);
+        watcher.observe(el);
+        (block.near ? near : far).push(...assembler.split(id, seg.text, maxBatchTokens));
+      }
+    });
+    return { near, far };
+  }
+
+  /** Отправляет найденное: видимое — с высоким приоритетом. */
+  async function queueItems(near: BatchItem[], far: BatchItem[]): Promise<void> {
+    if (near.length === 0 && far.length === 0) return;
+    sourceLang ??= await detectPageLanguage(
+      [...near, ...far]
+        .slice(0, 50)
+        .map((item) => stripMarkers(item.text))
+        .join('\n'),
+    );
+    // Пока определяли язык, перевод могли остановить; блоки остаются в очереди до следующего «Перевести».
+    if (!active) return;
+    sendItems(near, 'high');
+    sendItems(far, 'low');
+  }
+
+  /** Перестаёт вести блок (сайт его изменил или удалил). */
+  function untrack(id: string): void {
+    const el = renderer.getElement(id);
+    if (el) watcher.unobserve(el);
+    nearBlocks.delete(id);
+    assembler.forget(id);
+    for (const batchId of batchesOfBlock.get(id) ?? []) batches.get(batchId)?.blockIds.delete(id);
+    batchesOfBlock.delete(id);
+  }
+
+  // ---------- Изменения страницы (MutationObserver) ----------
+
+  function blockOf(el: Element): Element | null {
+    const block = el.closest(`[${ID_ATTR}]`);
+    return block && renderer.has(block.getAttribute(ID_ATTR)!) ? block : null;
+  }
+
+  function onDomChange(records: MutationRecord[]): void {
+    if (targetLang === null) return;
+    const { changed, roots } = analyzeMutations(records, blockOf, isExcluded);
+    const again: Element[] = [];
+    dom.quiet(() => {
+      // Сайт перерисовал взятый блок: забываем его и ищем блоки в нём заново.
+      for (const block of changed) {
+        const id = block.getAttribute(ID_ATTR);
+        if (!id) continue;
+        untrack(id);
+        const root = renderer.forget(id);
+        if (!root) continue;
+        const count = (retranslations.get(root) ?? 0) + 1;
+        retranslations.set(root, count);
+        if (count > MAX_RETRANSLATIONS) {
+          unstable.add(root);
+          console.info(LOG, 'Сайт всё время перерисовывает блок, больше его не перевожу:', root);
+        } else {
+          again.push(root);
+        }
+      }
+      for (const id of renderer.dropDetached()) untrack(id);
+    });
+    if (!active) return;
+
+    const candidates = [...roots, ...again].filter((el) => el.isConnected && !blockOf(el) && !isExcluded(el));
+    const unique = candidates.filter((el) => !candidates.some((other) => other !== el && other.contains(el)));
+    if (unique.length === 0) return;
+    const { near, far } = collectNew(unique, true);
+    queueItems(near, far).catch((err: unknown) => console.error(LOG, err));
+  }
+
+  // ---------- Пачки ----------
+
+  function addBatch(batchId: string, state: BatchState): void {
+    batches.set(batchId, state);
+    post({
+      type: 'translate-batch',
+      batchId,
+      priority: state.priority,
+      items: state.items,
+      sourceLang: state.sourceLang,
+      targetLang: state.targetLang,
+    });
+  }
+
+  function sendItems(items: BatchItem[], priority: Priority): void {
+    if (items.length === 0) return;
+    for (const batch of makeBatches(items, maxBatchTokens)) {
+      const batchId = `b${++batchCounter}`;
+      const blockIds = new Set(batch.map((item) => assembler.blockIdOf(item.id)));
+      for (const blockId of blockIds) {
+        renderer.markPending(blockId);
+        let set = batchesOfBlock.get(blockId);
+        if (!set) batchesOfBlock.set(blockId, (set = new Set()));
+        set.add(batchId);
+      }
+      addBatch(batchId, {
+        items: batch,
+        received: new Set(),
+        blockIds,
+        priority,
+        sourceLang: sourceLang ?? UNKNOWN_LANG,
+        targetLang: targetLang!,
+      });
+    }
+  }
+
+  function acceptItem(itemId: string, text: string, plain: boolean): void {
+    const block = assembler.accept(itemId, text, plain);
+    if (block) dom.quiet(() => renderer.applyTranslation(block.blockId, block.text, block.plain));
+  }
+
+  /** Закрывает пачку: блоки, перевод которых не пришёл, считаются неудачными. */
+  function closeBatch(batchId: string, error?: string): void {
+    const state = batches.get(batchId);
+    if (!state) return;
+    batches.delete(batchId);
+    if (state.selection !== undefined) {
+      closeSelectionBatch(batchId, state, error);
+      return;
+    }
+    for (const item of state.items) {
+      if (!state.received.has(item.id)) renderer.markFailed(assembler.fail(item.id));
+    }
+    for (const blockId of state.blockIds) batchesOfBlock.get(blockId)?.delete(batchId);
+    if (error) lastError = error;
+  }
+
+  function failAll(error: string): void {
+    for (const batchId of [...batches.keys()]) closeBatch(batchId, error);
+  }
+
+  /** Недополученные блоки каждой пачки — снова в service worker (после его перезапуска). */
+  function resendUnfinished(): void {
+    try {
+      for (const [batchId, state] of [...batches]) {
+        const rest = state.items.filter((item) => !state.received.has(item.id));
+        if (rest.length === 0) {
+          closeBatch(batchId);
+          continue;
+        }
+        post({
+          type: 'translate-batch',
+          batchId,
+          priority: state.priority,
+          items: rest,
+          sourceLang: state.sourceLang,
+          targetLang: state.targetLang,
+        });
+      }
+    } catch (err) {
+      console.warn(LOG, 'Не удалось переподключиться:', err);
+      failAll('Расширение перезагружено или отключено. Обновите страницу.');
+    }
+  }
+
+  /**
+   * Порт рвётся, когда Chrome останавливает service worker (простой, принудительная остановка).
+   * Состояние пачек хранится здесь, поэтому переподключаемся и отправляем незавершённое заново.
+   */
+  function onPortDisconnect(): void {
+    port = null;
+    if (batches.size === 0) return;
+    if (!chrome.runtime?.id) {
+      failAll('Расширение перезагружено. Обновите страницу.');
+      return;
+    }
+    if (++reconnects > MAX_RECONNECTS) {
+      reconnects = 0;
+      failAll('Соединение с расширением всё время обрывается. Нажмите «Перевести» ещё раз.');
+      return;
+    }
+    console.info(LOG, `Соединение с service worker прервано, переподключаюсь (попытка ${reconnects}).`);
+    setTimeout(resendUnfinished, 200 * reconnects);
+  }
+
+  function onPortMessage(message: WorkerToContent): void {
+    reconnects = 0;
+    // Сообщения о пачках, забытых после «Стоп» или смены языка, игнорируем.
+    const state = batches.get(message.batchId);
+    if (!state) return;
+    switch (message.type) {
+      case 'batch-part':
+        state.received.add(message.id);
+        if (state.selection !== undefined) acceptSelectionPart(state.selection, message.id, message.text);
+        else acceptItem(message.id, message.text, message.plain);
+        break;
+      case 'batch-done':
+        closeBatch(message.batchId);
+        break;
+      case 'batch-error':
+        console.warn(LOG, message.error);
+        closeBatch(message.batchId, message.error);
+        break;
+    }
+  }
+
+  function getPort(): chrome.runtime.Port {
+    if (port) return port;
+    const p = chrome.runtime.connect({ name: PORT_NAME });
+    p.onMessage.addListener(onPortMessage);
+    p.onDisconnect.addListener(onPortDisconnect);
+    port = p;
+    return p;
+  }
+
+  /** «Стоп»: отменяем пачки в service worker, неготовые блоки снова ждут команды «Перевести». */
+  function stop(): void {
+    active = false;
+    for (const state of batches.values()) {
+      for (const item of state.items) {
+        if (state.received.has(item.id) || state.selection !== undefined) continue;
+        const blockId = assembler.blockIdOf(item.id);
+        assembler.forget(blockId);
+        renderer.markQueued(blockId);
+      }
+    }
+    batches.clear();
+    batchesOfBlock.clear();
+    if (selectionJob) {
+      selectionJob.batchIds.clear();
+      selectionJob.error = 'Перевод остановлен.';
+      renderSelection(selectionJob);
+    }
+    if (port) post({ type: 'cancel' });
+  }
+
+  // ---------- Перевод выделенного ----------
+
+  function renderSelection(job: SelectionJob): void {
+    if (job !== selectionJob) return;
+    const done = job.translations.filter((t) => t !== null).length;
+    if (done === 0) {
+      if (job.error) card.setError(job.error);
+      else card.setWaiting('Перевожу…');
+      return;
+    }
+    let text = job.translations.map((t) => t ?? '…').join('\n\n');
+    if (job.error && done < job.translations.length) text += `\n\n(${job.error})`;
+    card.setTranslation(text);
+  }
+
+  function acceptSelectionPart(seq: number, itemId: string, text: string): void {
+    const job = selectionJob;
+    if (!job || job.seq !== seq) return;
+    const block = job.assembler.accept(itemId, text, false);
+    if (!block) return;
+    job.translations[Number(block.blockId.slice(1))] = stripMarkers(block.text);
+    renderSelection(job);
+  }
+
+  function closeSelectionBatch(batchId: string, state: BatchState, error?: string): void {
+    const job = selectionJob;
+    if (!job || job.seq !== state.selection) return;
+    job.batchIds.delete(batchId);
+    const missing = state.items.some((item) => !state.received.has(item.id));
+    if (error || missing) job.error = error ?? 'Модель не вернула перевод.';
+    renderSelection(job);
+  }
+
+  async function translateSelection(newTargetLang: string, maxTokens: number, fallbackText?: string): Promise<void> {
+    const selection = window.getSelection();
+    let text = selection?.toString() ?? '';
+    let rect: DOMRect | null = null;
+    if (selection && selection.rangeCount > 0 && text.trim()) rect = selection.getRangeAt(0).getBoundingClientRect();
+    if (!text.trim()) text = fallbackText ?? '';
+
+    selectionJob = null;
+    card.open(rect);
+    const paragraphs = text
+      .slice(0, MAX_SELECTION_CHARS)
+      .split(/\n+/)
+      .map((p) => p.replace(/\s+/g, ' ').trim())
+      .filter((p) => p !== '');
+    if (paragraphs.length === 0) {
+      card.setError('Выделите текст на странице.');
+      return;
+    }
+    card.setWaiting('Перевожу…');
+
+    const job: SelectionJob = {
+      seq: ++selectionSeq,
+      assembler: new PartsAssembler(joinerFor(newTargetLang)),
+      translations: paragraphs.map(() => null),
+      batchIds: new Set(),
+      error: null,
+    };
+    selectionJob = job;
+    const lang = await detectTextLanguage(paragraphs.join('\n'));
+    if (selectionJob !== job) return; // карточку закрыли или открыли новую
+    const items = paragraphs.flatMap((p, i) => job.assembler.split(`s${i}`, p, maxTokens));
+    for (const batch of makeBatches(items, maxTokens)) {
+      const batchId = `b${++batchCounter}`;
+      addBatch(batchId, {
+        items: batch,
+        received: new Set(),
+        blockIds: new Set(),
+        priority: 'high',
+        sourceLang: lang,
+        targetLang: newTargetLang,
+        selection: job.seq,
+      });
+      job.batchIds.add(batchId);
+    }
+  }
+
+  // ---------- Команды ----------
+
+  function resetAll(): void {
+    dom.quiet(() => renderer.reset());
+    batches.clear();
+    batchesOfBlock.clear();
+    nearBlocks.clear();
+    watcher.disconnect();
+    watcher = new ViewportWatcher(onVisibility);
+  }
+
+  async function start(newTargetLang: string, newMaxBatchTokens: number, mode: DisplayMode): Promise<void> {
+    if (targetLang !== null && targetLang !== newTargetLang) resetAll(); // старые переводы не годятся
+    if (targetLang !== newTargetLang) assembler = new PartsAssembler(joinerFor(newTargetLang));
+    targetLang = newTargetLang;
+    maxBatchTokens = newMaxBatchTokens;
+    lastError = null;
+    dom.quiet(() => {
+      renderer.setMode(mode);
+      renderer.showTranslation();
+    });
+    active = true;
+    dom.start();
+
+    const near: BatchItem[] = [];
+    const far: BatchItem[] = [];
+
+    // Неудачные и остановленные блоки — ещё одна попытка.
+    for (const id of renderer.unsentIds()) {
+      const el = renderer.getElement(id);
+      const seg = renderer.getSegment(id);
+      if (!el || !seg) continue;
+      assembler.forget(id);
+      (isNearViewport(el) ? near : far).push(...assembler.split(id, seg.text, maxBatchTokens));
+    }
+
+    const found = collectNew([document.body], false);
+    near.push(...found.near);
+    far.push(...found.far);
+    await queueItems(near, far);
+  }
+
+  function showOriginal(): void {
+    active = false;
+    dom.quiet(() => renderer.showOriginal());
+  }
+
+  // Режим отображения меняется в popup — применяем сразу, без повторного перевода.
+  chrome.storage.onChanged.addListener((changes, area) => {
+    const mode = changes['displayMode']?.newValue;
+    if (area === 'sync' && isDisplayMode(mode)) dom.quiet(() => renderer.setMode(mode));
+  });
+
+  chrome.runtime.onMessage.addListener((command: ContentCommand, _sender, sendResponse) => {
+    switch (command.type) {
+      case 'lmt-start':
+        start(command.targetLang, command.maxBatchTokens, command.displayMode).then(
+          () => sendResponse(progress()),
+          (err: unknown) => {
+            console.error(LOG, err);
+            lastError = String(err);
+            sendResponse(progress());
+          },
+        );
+        return true;
+      case 'lmt-show-original':
+        showOriginal();
+        sendResponse(progress());
+        return false;
+      case 'lmt-get-progress':
+        sendResponse(progress());
+        return false;
+      case 'lmt-stop':
+        stop();
+        sendResponse(progress());
+        return false;
+      case 'lmt-translate-selection':
+        translateSelection(command.targetLang, command.maxBatchTokens, command.selectionText).then(
+          () => sendResponse(progress()),
+          (err: unknown) => {
+            console.error(LOG, err);
+            card.setError(String(err));
+            sendResponse(progress());
+          },
+        );
+        return true;
+    }
+    return false;
+  });
+}
+
+// Повторное внедрение не происходит: service worker сначала пингует вкладку (lmt-get-progress)
+// и внедряет скрипт, только если ответа нет. Флаг на window здесь не годится: после перезагрузки
+// расширения он остаётся от старого, уже нерабочего скрипта.
+main();

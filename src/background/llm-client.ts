@@ -1,0 +1,523 @@
+import { findTerms, type GlossaryEntry } from '../shared/glossary';
+import { stripMarkers, validateMarkers } from '../shared/markers';
+import { HY_DELIMITER, type ModelProfile } from '../shared/profiles';
+import {
+  TRANSLATION_JSON_SCHEMA,
+  buildGeneralMessages,
+  buildHyPrompt,
+  type ChatMessage,
+  type JsonItem,
+} from '../shared/prompts';
+import type { BatchItem, ModelInfo } from '../shared/types';
+
+export type LlmErrorKind = 'network' | 'timeout' | 'http' | 'bad-response' | 'no-models' | 'aborted';
+
+/** Ошибка обращения к серверу модели; message — готовый текст для пользователя. */
+export class LlmError extends Error {
+  constructor(
+    readonly kind: LlmErrorKind,
+    message: string,
+    /** HTTP-статус, если ошибку вернул сервер. */
+    readonly status?: number,
+  ) {
+    super(message);
+    this.name = 'LlmError';
+  }
+}
+
+export interface RequestOptions {
+  timeoutMs?: number;
+  /** Внешняя отмена (кнопка «Стоп», закрыли вкладку). */
+  signal?: AbortSignal;
+  /** Подмена fetch для тестов. */
+  fetchImpl?: typeof fetch;
+  /** Паузы перед повторами; по умолчанию две попытки — через 1 и 3 с. */
+  retryDelays?: readonly number[];
+}
+
+const MODELS_TIMEOUT_MS = 5000;
+const CHAT_TIMEOUT_MS = 120_000;
+const RETRY_DELAYS_MS = [1000, 3000] as const;
+
+/** Выполняет fn с таймаутом и внешней отменой; превращает прерывания в LlmError. */
+async function withDeadline<T>(
+  baseUrl: string,
+  timeoutMs: number,
+  external: AbortSignal | undefined,
+  fn: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  if (external?.aborted) throw new LlmError('aborted', 'Перевод отменён.');
+  const timer = new AbortController();
+  const handle = setTimeout(() => timer.abort(), timeoutMs);
+  const signal = external ? AbortSignal.any([external, timer.signal]) : timer.signal;
+  try {
+    return await fn(signal);
+  } catch (err) {
+    if (external?.aborted) throw new LlmError('aborted', 'Перевод отменён.');
+    if (timer.signal.aborted) {
+      throw new LlmError('timeout', `Сервер ${baseUrl} не ответил за ${Math.round(timeoutMs / 1000)} с.`);
+    }
+    throw err;
+  } finally {
+    clearTimeout(handle);
+  }
+}
+
+/** Временная ошибка, которую имеет смысл повторить: сеть, таймаут, 5xx, 429, обрыв генерации. */
+export function isRetryable(err: unknown): boolean {
+  if (!(err instanceof LlmError)) return false;
+  if (err.kind === 'network' || err.kind === 'timeout') return true;
+  if (err.kind !== 'http') return false;
+  return err.status === undefined || err.status >= 500 || err.status === 429;
+}
+
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(new LlmError('aborted', 'Перевод отменён.'));
+    const handle = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(handle);
+      reject(new LlmError('aborted', 'Перевод отменён.'));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+/** Повторяет fn при временных ошибках с паузами из delays. */
+async function withRetry<T>(delays: readonly number[], signal: AbortSignal | undefined, fn: () => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fn();
+    } catch (err) {
+      const delay = delays[attempt];
+      if (delay === undefined || !isRetryable(err)) throw err;
+      console.warn(`[lm-translate] ${(err as Error).message} Повтор через ${delay / 1000} с.`);
+      await sleep(delay, signal);
+    }
+  }
+}
+
+/** fetch с понятными сообщениями о сетевых и HTTP-ошибках. */
+async function send(
+  fetchImpl: typeof fetch,
+  baseUrl: string,
+  path: string,
+  init: RequestInit,
+  signal: AbortSignal,
+): Promise<Response> {
+  let response: Response;
+  try {
+    response = await fetchImpl(`${baseUrl}${path}`, { ...init, signal });
+  } catch (err) {
+    if (signal.aborted) throw err;
+    throw new LlmError(
+      'network',
+      `LM Studio не отвечает (${baseUrl}): запустите сервер на вкладке Developer и проверьте адрес в настройках.`,
+    );
+  }
+  if (!response.ok) {
+    const statusText = response.statusText ? ` ${response.statusText}` : '';
+    const detail = await errorDetail(response);
+    throw new LlmError(
+      'http',
+      `Сервер ответил ошибкой ${response.status}${statusText}${detail ? `: ${detail}` : ''}.`,
+      response.status,
+    );
+  }
+  return response;
+}
+
+/** Текст ошибки из тела ответа: `{error: "..."}` (LM Studio) или `{error: {message}}` (OpenAI). */
+async function errorDetail(response: Response): Promise<string> {
+  try {
+    const text = await response.text();
+    return (extractErrorMessage(JSON.parse(text)) ?? '').slice(0, 300);
+  } catch {
+    return '';
+  }
+}
+
+function extractErrorMessage(body: unknown): string | null {
+  const error = (body as { error?: unknown } | null)?.error;
+  if (typeof error === 'string') return error;
+  const message = (error as { message?: unknown } | null)?.message;
+  return typeof message === 'string' ? message : null;
+}
+
+// ---------- /v1/models ----------
+
+/** Модели для эмбеддингов не умеют переводить — в списке их не показываем. */
+export function isChatModel(id: string): boolean {
+  return !/embed/i.test(id);
+}
+
+/** GET {baseUrl}/models — список моделей и заодно проверка соединения. Без повторов: это быстрая проверка. */
+export async function listModels(baseUrl: string, options: RequestOptions = {}): Promise<ModelInfo[]> {
+  const { timeoutMs = MODELS_TIMEOUT_MS, fetchImpl = fetch, signal } = options;
+  return withDeadline(baseUrl, timeoutMs, signal, async (sig) => {
+    const response = await send(fetchImpl, baseUrl, '/models', { method: 'GET', headers: { Accept: 'application/json' } }, sig);
+    let body: unknown;
+    try {
+      body = await response.json();
+    } catch (err) {
+      if (sig.aborted) throw err;
+      throw new LlmError('bad-response', 'Сервер вернул неожиданный ответ: это не JSON. Проверьте, что адрес заканчивается на /v1.');
+    }
+    const models = parseModels(body);
+    if (models === null) {
+      throw new LlmError('bad-response', 'Сервер вернул неожиданный ответ: это не OpenAI-совместимый API.');
+    }
+    const chatModels = models.filter((m) => isChatModel(m.id));
+    if (chatModels.length === 0) {
+      throw new LlmError('no-models', 'Сервер работает, но модели не загружены. Загрузите модель в LM Studio.');
+    }
+    return chatModels;
+  });
+}
+
+/** Разбирает `{ data: [{ id }] }`; null — если формат не тот. */
+function parseModels(body: unknown): ModelInfo[] | null {
+  if (typeof body !== 'object' || body === null) return null;
+  const data = (body as { data?: unknown }).data;
+  if (!Array.isArray(data)) return null;
+  const models: ModelInfo[] = [];
+  for (const item of data) {
+    const id = (item as { id?: unknown } | null)?.id;
+    if (typeof id === 'string' && id) models.push({ id });
+  }
+  return models;
+}
+
+// ---------- /v1/chat/completions ----------
+
+/** Вызывается по мере генерации с накопленным на этот момент текстом ответа. */
+export type OnProgress = (textSoFar: string) => void;
+
+/**
+ * POST {baseUrl}/chat/completions, возвращает текст ответа целиком; временные ошибки повторяются.
+ * Запрос всегда со `stream: true`: без стриминга сервер шлёт заголовки только в конце генерации,
+ * а Chrome завершает service worker, если ответ на fetch не пришёл за 30 с.
+ * При отмене соединение закрывается, и LM Studio прекращает генерацию.
+ */
+export async function chatCompletion(
+  baseUrl: string,
+  body: Record<string, unknown>,
+  options: RequestOptions = {},
+  onProgress?: OnProgress,
+): Promise<string> {
+  const { timeoutMs = CHAT_TIMEOUT_MS, fetchImpl = fetch, signal, retryDelays = RETRY_DELAYS_MS } = options;
+  return withRetry(retryDelays, signal, () =>
+    withDeadline(baseUrl, timeoutMs, signal, async (sig) => {
+      const response = await send(
+        fetchImpl,
+        baseUrl,
+        '/chat/completions',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream, application/json' },
+          body: JSON.stringify({ ...body, stream: true }),
+        },
+        sig,
+      );
+      const contentType = response.headers.get('Content-Type') ?? '';
+      if (contentType.includes('text/event-stream') && response.body) return readSse(response.body, onProgress);
+      // Сервер проигнорировал stream — обычный JSON-ответ.
+      let json: unknown;
+      try {
+        json = await response.json();
+      } catch (err) {
+        if (sig.aborted) throw err;
+        throw new LlmError('bad-response', 'Сервер вернул неожиданный ответ на запрос перевода.');
+      }
+      const content = (json as { choices?: { message?: { content?: unknown } }[] }).choices?.[0]?.message?.content;
+      if (typeof content !== 'string') throw new LlmError('bad-response', 'В ответе сервера нет текста перевода.');
+      onProgress?.(content);
+      return content;
+    }),
+  );
+}
+
+/** Собирает `choices[0].delta.content` из потока SSE. */
+async function readSse(stream: ReadableStream<Uint8Array>, onProgress?: OnProgress): Promise<string> {
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let out = '';
+  let finished = false;
+
+  const handleLine = (rawLine: string): void => {
+    const line = rawLine.trim();
+    if (!line.startsWith('data:')) return;
+    const data = line.slice(5).trim();
+    if (data === '[DONE]') {
+      finished = true;
+      return;
+    }
+    let chunk: unknown;
+    try {
+      chunk = JSON.parse(data);
+    } catch {
+      return; // неполная или служебная строка
+    }
+    const error = extractErrorMessage(chunk);
+    if (error) throw new LlmError('http', `Ошибка генерации: ${error.slice(0, 300)}`);
+    const delta = (chunk as { choices?: { delta?: { content?: unknown } }[] }).choices?.[0]?.delta?.content;
+    if (typeof delta === 'string' && delta) {
+      out += delta;
+      onProgress?.(out);
+    }
+  };
+
+  try {
+    while (!finished) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let newline: number;
+      while (!finished && (newline = buffer.indexOf('\n')) >= 0) {
+        handleLine(buffer.slice(0, newline));
+        buffer = buffer.slice(newline + 1);
+      }
+    }
+    if (!finished) handleLine(buffer + decoder.decode());
+  } finally {
+    reader.releaseLock();
+  }
+  return out;
+}
+
+// ---------- Разбор ответа ----------
+
+/** Убирает рассуждения `<think>…</think>` (и хвост до `</think>`, если открывающий тег был в промпте). */
+export function stripThink(text: string): string {
+  let result = text.replace(/<think>[\s\S]*?<\/think>/gi, '');
+  const close = result.toLowerCase().lastIndexOf('</think>');
+  if (close >= 0) result = result.slice(close + '</think>'.length);
+  return result.trim();
+}
+
+/** Текст ответа, который уже можно показывать во время стриминга: незакрытые рассуждения скрываются. */
+function visibleSoFar(text: string): string {
+  const lower = text.toLowerCase();
+  if (lower.lastIndexOf('<think>') > lower.lastIndexOf('</think>')) return '';
+  return stripThink(text);
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function delimiterRegExp(delimiter: string): RegExp {
+  const token = delimiter.trim() || delimiter;
+  return new RegExp(`\\s*${escapeRegExp(token)}\\s*`);
+}
+
+/** Делит ответ по разделителю; пробелы и переводы строк вокруг разделителя не важны. */
+export function splitByDelimiter(text: string, delimiter: string): string[] {
+  const parts = text.split(delimiterRegExp(delimiter)).map((p) => p.trim());
+  while (parts.length > 0 && parts[0] === '') parts.shift();
+  while (parts.length > 0 && parts[parts.length - 1] === '') parts.pop();
+  return parts;
+}
+
+/**
+ * Готовые части во время стриминга: все, после которых уже пришёл разделитель.
+ * Последняя часть может быть не дописана — её не отдаём.
+ */
+export function completedParts(textSoFar: string, delimiter: string): string[] {
+  const parts = textSoFar.split(delimiterRegExp(delimiter)).map((p) => p.trim());
+  if (parts.length > 1 && parts[0] === '') parts.shift(); // ответ начался с разделителя
+  return parts.slice(0, -1);
+}
+
+/** `{"items":[{"id":1,"text":"…"}]}` → Map id → текст. Мусор вокруг JSON допускается. */
+export function parseJsonItems(raw: string): Map<number, string> {
+  const result = new Map<number, string>();
+  const start = raw.indexOf('{');
+  const end = raw.lastIndexOf('}');
+  if (start < 0 || end <= start) return result;
+  let body: unknown;
+  try {
+    body = JSON.parse(raw.slice(start, end + 1));
+  } catch {
+    return result;
+  }
+  const items = (body as { items?: unknown } | null)?.items;
+  if (!Array.isArray(items)) return result;
+  for (const item of items) {
+    const { id, text } = (item ?? {}) as { id?: unknown; text?: unknown };
+    const numId = typeof id === 'string' ? Number(id) : id;
+    if (typeof numId === 'number' && Number.isInteger(numId) && typeof text === 'string' && text.trim()) {
+      result.set(numId, text.trim());
+    }
+  }
+  return result;
+}
+
+// ---------- Перевод пачки ----------
+
+export interface TranslateContext extends RequestOptions {
+  baseUrl: string;
+  model: string;
+  profile: ModelProfile;
+  sourceLang: string;
+  targetLang: string;
+  /** Глоссарий целиком; в каждый запрос попадают только термины из его текстов. */
+  glossary?: readonly GlossaryEntry[];
+}
+
+/**
+ * Готовый перевод блока. plain = true: метки сломаны и после повтора, text уже без меток.
+ * Для одного блока onItem может вызываться повторно: во время стриминга часть показывается сразу,
+ * а если потом выяснится, что модель сбила разделители, приходит исправленный перевод.
+ */
+export type OnItem = (id: string, text: string, plain: boolean) => void;
+
+/** Итог пачки: окончательный перевод каждого блока (для кэша). */
+export type BatchResult = Map<string, { text: string; plain: boolean }>;
+
+/** Сырой ответ модели по блоку, до проверки меток. */
+type Emit = (item: BatchItem, text: string) => void;
+
+function isAbort(err: unknown): boolean {
+  return err instanceof LlmError && err.kind === 'aborted';
+}
+
+/**
+ * Переводит пачку; каждый готовый блок отдаёт в onItem.
+ * Проверяет метки: если они не совпали, блок переводится ещё раз отдельно, а при повторной неудаче
+ * отдаётся простым текстом. Бросает LlmError, если часть блоков не переведена (готовые уже отданы).
+ */
+export async function translateBatch(items: readonly BatchItem[], ctx: TranslateContext, onItem: OnItem): Promise<BatchResult> {
+  const result: BatchResult = new Map();
+  if (items.length === 0) return result;
+
+  const deliver = (id: string, text: string, plain: boolean): void => {
+    result.set(id, { text, plain });
+    onItem(id, text, plain);
+  };
+
+  /** Блоки, у которых последний полученный вариант со сломанными метками. */
+  const broken = new Map<string, { item: BatchItem; text: string }>();
+  let failure: unknown = null;
+  try {
+    await translateRaw(items, ctx, (item, text) => {
+      if (validateMarkers(item.text, text)) {
+        broken.delete(item.id);
+        deliver(item.id, text, false);
+      } else {
+        broken.set(item.id, { item, text });
+      }
+    });
+  } catch (err) {
+    if (isAbort(err)) throw err;
+    failure = err;
+  }
+
+  for (const { item, text } of broken.values()) {
+    const retry: { text?: string } = {};
+    try {
+      await translateRaw([item], ctx, (_item, t) => (retry.text = t));
+    } catch (err) {
+      if (isAbort(err)) throw err;
+    }
+    if (retry.text !== undefined && validateMarkers(item.text, retry.text)) {
+      deliver(item.id, retry.text, false);
+    } else {
+      console.info('[lm-translate] Метки потеряны и после повтора, вставляю простой текст:', item.text);
+      deliver(item.id, stripMarkers(retry.text ?? text), true);
+    }
+  }
+
+  if (failure) throw failure;
+  return result;
+}
+
+function translateRaw(items: readonly BatchItem[], ctx: TranslateContext, emit: Emit): Promise<void> {
+  return ctx.profile.mode === 'delimiter' ? translateDelimited(items, ctx, emit) : translateJson(items, ctx, emit, true);
+}
+
+function requestBody(ctx: TranslateContext, messages: ChatMessage[], extra: Record<string, unknown> = {}): Record<string, unknown> {
+  return { model: ctx.model, messages, ...ctx.profile.params, ...extra };
+}
+
+async function translateDelimited(items: readonly BatchItem[], ctx: TranslateContext, emit: Emit): Promise<void> {
+  const delimiter = ctx.profile.delimiter ?? HY_DELIMITER;
+  const texts = items.map((i) => i.text);
+  const prompt = buildHyPrompt(texts, ctx.sourceLang, ctx.targetLang, delimiter, findTerms(texts, ctx.glossary ?? []));
+
+  // Стриминг: часть отдаётся, как только после неё пришёл разделитель.
+  const shown: string[] = [];
+  const onProgress: OnProgress | undefined =
+    items.length > 1
+      ? (textSoFar) => {
+          const parts = completedParts(visibleSoFar(textSoFar), delimiter);
+          if (parts.length < shown.length) shown.length = 0; // повтор запроса начал ответ заново
+          for (let i = shown.length; i < parts.length && i < items.length; i++) {
+            if (!parts[i]) break;
+            shown.push(parts[i]!);
+            emit(items[i]!, parts[i]!);
+          }
+        }
+      : undefined;
+
+  const answer = stripThink(
+    await chatCompletion(ctx.baseUrl, requestBody(ctx, [{ role: 'user', content: prompt }]), ctx, onProgress),
+  );
+
+  if (items.length === 1) {
+    if (!answer) throw new LlmError('bad-response', 'Модель вернула пустой перевод.');
+    emit(items[0]!, answer);
+    return;
+  }
+
+  const parts = splitByDelimiter(answer, delimiter);
+  if (parts.length === items.length && parts.every((p) => p !== '')) {
+    items.forEach((item, i) => {
+      if (shown[i] !== parts[i]) emit(item, parts[i]!);
+    });
+    return;
+  }
+  // Модель сломала разделители — делим пачку пополам и переводим половины заново, вплоть до одиночных блоков.
+  // Уже показанные части будут перезаписаны.
+  console.warn(`[lm-translate] Ожидалось частей: ${items.length}, получено: ${parts.length}. Делю пачку пополам.`);
+  const middle = Math.ceil(items.length / 2);
+  await translateDelimited(items.slice(0, middle), ctx, emit);
+  await translateDelimited(items.slice(middle), ctx, emit);
+}
+
+async function translateJson(
+  items: readonly BatchItem[],
+  ctx: TranslateContext,
+  emit: Emit,
+  retryMissing: boolean,
+): Promise<void> {
+  const local: JsonItem[] = items.map((item, i) => ({ id: i + 1, text: item.text }));
+  const { noThinkSuffix, noThinkMatch } = ctx.profile;
+  const suffix = noThinkSuffix && noThinkMatch?.test(ctx.model) ? noThinkSuffix : undefined;
+  const terms = findTerms(
+    items.map((i) => i.text),
+    ctx.glossary ?? [],
+  );
+  const messages = buildGeneralMessages(local, ctx.sourceLang, ctx.targetLang, suffix, terms);
+  const body = requestBody(ctx, messages, {
+    response_format: {
+      type: 'json_schema',
+      json_schema: { name: 'translation', strict: true, schema: TRANSLATION_JSON_SCHEMA },
+    },
+  });
+  const translated = parseJsonItems(stripThink(await chatCompletion(ctx.baseUrl, body, ctx)));
+
+  const missing: BatchItem[] = [];
+  items.forEach((item, i) => {
+    const text = translated.get(i + 1);
+    if (text) emit(item, text);
+    else missing.push(item);
+  });
+  if (missing.length === 0) return;
+  if (retryMissing) return translateJson(missing, ctx, emit, false);
+  throw new LlmError('bad-response', `Модель не вернула перевод для ${missing.length} из ${items.length} блоков.`);
+}

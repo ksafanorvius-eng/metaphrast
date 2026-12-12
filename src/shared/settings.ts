@@ -1,0 +1,139 @@
+import type { ProfileId } from './profiles';
+
+/** Настройки пользователя в chrome.storage.sync. */
+export interface Settings {
+  /** Базовый адрес OpenAI-совместимого API, без завершающего слэша. */
+  serverUrl: string;
+  /** Выбранная модель; пустая строка — «первая из /v1/models». */
+  model: string;
+  /** Код целевого языка из shared/lang.ts. */
+  targetLang: string;
+  /** Ручной выбор профиля; пустая строка — авто по имени модели. */
+  profile: ProfileId | '';
+  /** Кэш переводов в IndexedDB. */
+  cacheEnabled: boolean;
+  /** Режим отображения: замена текста или «оригинал + перевод». */
+  displayMode: DisplayMode;
+  /** Сайты для автоперевода (домены; поддомены тоже подходят). */
+  autoSites: string[];
+  /** Исходные языки для автоперевода (коды из shared/lang.ts). */
+  autoLangs: string[];
+  /** Сайты, которые никогда не переводятся автоматически. Ручной перевод на них работает. */
+  neverSites: string[];
+}
+
+export type DisplayMode = 'replace' | 'dual';
+
+export function isDisplayMode(value: unknown): value is DisplayMode {
+  return value === 'replace' || value === 'dual';
+}
+
+export const DEFAULT_SETTINGS: Readonly<Settings> = {
+  serverUrl: 'http://localhost:1234/v1',
+  model: '',
+  targetLang: 'ru',
+  profile: '',
+  cacheEnabled: true,
+  displayMode: 'replace',
+  autoSites: [],
+  autoLangs: [],
+  neverSites: [],
+};
+
+/**
+ * Приводит адрес сервера к виду `http(s)://host[:port]/path` без завершающего слэша.
+ * Возвращает null, если адрес некорректен.
+ */
+export function normalizeServerUrl(input: string): string | null {
+  const trimmed = input.trim();
+  if (!trimmed) return null;
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+  if (url.search || url.hash || url.username || url.password) return null;
+  const path = url.pathname.replace(/\/+$/, '');
+  return `${url.protocol}//${url.host}${path}`;
+}
+
+export async function getSettings(): Promise<Settings> {
+  const stored = await chrome.storage.sync.get(Object.keys(DEFAULT_SETTINGS));
+  return { ...DEFAULT_SETTINGS, ...(stored as Partial<Settings>) };
+}
+
+// ---------- Сайты ----------
+
+/**
+ * Домен из того, что ввёл пользователь: `reddit.com`, `https://www.reddit.com/r/x`, `*.reddit.com`.
+ * Начальное `www.` отбрасывается, чтобы запись подходила и к другим поддоменам. null — не домен.
+ */
+export function normalizeHost(input: string): string | null {
+  let text = input.trim().toLowerCase();
+  if (!text) return null;
+  text = text.replace(/^\*\./, '');
+  let host: string;
+  try {
+    host = new URL(/^[a-z][a-z\d+.-]*:\/\//.test(text) ? text : `http://${text}`).hostname;
+  } catch {
+    return null;
+  }
+  host = host.replace(/^www\./, '').replace(/\.$/, '');
+  if (!host || !/^[\p{L}\p{N}.-]+$/u.test(host) || host.startsWith('.') || host.includes('..')) return null;
+  return host;
+}
+
+/** Адрес страницы относится к одному из сайтов списка (сам домен или поддомен). */
+export function hostMatches(url: string, sites: readonly string[]): boolean {
+  let host: string;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    host = parsed.hostname.toLowerCase();
+  } catch {
+    return false;
+  }
+  return sites.some((site) => host === site || host.endsWith(`.${site}`));
+}
+
+/** Домен страницы для списков сайтов; null — не http(s). */
+export function siteOf(url: string | undefined): string | null {
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    return normalizeHost(parsed.hostname);
+  } catch {
+    return null;
+  }
+}
+
+export async function saveSettings(patch: Partial<Settings>): Promise<void> {
+  await chrome.storage.sync.set(patch);
+}
+
+// ---------- Автоперевод ----------
+
+type AutoSettings = Pick<Settings, 'autoSites' | 'autoLangs' | 'neverSites'>;
+
+export function autoTranslateEnabled(settings: AutoSettings): boolean {
+  return settings.autoSites.length > 0 || settings.autoLangs.length > 0;
+}
+
+/**
+ * Переводить ли загруженную страницу автоматически: сайт из списка автоперевода или язык страницы
+ * из списка языков — и сайта нет в списке «Не переводить». Язык определяется, только если он нужен.
+ */
+export async function shouldAutoTranslate(
+  url: string,
+  settings: AutoSettings,
+  pageLang: () => Promise<string>,
+): Promise<boolean> {
+  if (!autoTranslateEnabled(settings) || siteOf(url) === null) return false;
+  if (hostMatches(url, settings.neverSites)) return false;
+  if (hostMatches(url, settings.autoSites)) return true;
+  if (settings.autoLangs.length === 0) return false;
+  return settings.autoLangs.includes(await pageLang());
+}

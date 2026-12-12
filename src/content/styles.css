@@ -1,0 +1,24 @@
+@keyframes lmt-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+.lmt-pending {
+  animation: lmt-pulse 1.4s ease-in-out infinite;
+}
+
+/* Режим «оригинал + перевод»: перевод рядом с оригиналом, приглушённый, с отступом. */
+.lmt-translation {
+  opacity: 0.72;
+  margin-top: 0.3em;
+}
+
+/* Перевод внутри ячейки, ссылки, summary или рядом с прогоном текста — отдельной строкой. */
+span.lmt-translation {
+  display: block;
+}
+
+/* Пункт списка с переводом не получает своего маркера и номера. */
+li.lmt-translation {
+  display: block;
+}

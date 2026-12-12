@@ -1,0 +1,213 @@
+import type { DisplayMode } from './settings';
+import type { BatchItem, ConnectionStatus, TranslationProgress } from './types';
+
+// ---------- popup/options → service worker (chrome.runtime.sendMessage) ----------
+
+/** Проверить соединение по сохранённым настройкам. */
+export interface GetStatusMessage {
+  type: 'get-status';
+}
+
+/** Проверить адрес, введённый пользователем (ещё не сохранённый). */
+export interface CheckServerMessage {
+  type: 'check-server';
+  serverUrl: string;
+}
+
+/** Перевести видимую часть вкладки (или вернуть перевод из памяти). */
+export interface StartMessage {
+  type: 'start';
+  tabId: number;
+}
+
+export interface ShowOriginalMessage {
+  type: 'show-original';
+  tabId: number;
+}
+
+export interface GetProgressMessage {
+  type: 'get-progress';
+  tabId: number;
+}
+
+/** Прервать перевод вкладки: активный запрос к модели и очередь. */
+export interface StopMessage {
+  type: 'stop';
+  tabId: number;
+}
+
+/** Горячая клавиша: перевести страницу или, если перевод показан, вернуть оригинал. */
+export interface ToggleMessage {
+  type: 'toggle';
+  tabId: number;
+}
+
+/** «Перевести выделенное» (контекстное меню) — перевод во всплывающей карточке. */
+export interface TranslateSelectionMessage {
+  type: 'translate-selection';
+  tabId: number;
+  /** Текст выделения от Chrome — на случай, если страница его уже не отдаёт (выделение в поле ввода). */
+  selectionText?: string;
+}
+
+export interface CacheInfoRequest {
+  type: 'cache-info';
+}
+
+export interface CacheClearRequest {
+  type: 'cache-clear';
+}
+
+export type RequestMessage =
+  | GetStatusMessage
+  | CheckServerMessage
+  | StartMessage
+  | ShowOriginalMessage
+  | GetProgressMessage
+  | StopMessage
+  | ToggleMessage
+  | TranslateSelectionMessage
+  | CacheInfoRequest
+  | CacheClearRequest;
+
+// ---------- service worker → popup/options (ответы) ----------
+
+export interface StatusMessage {
+  type: 'status';
+  status: ConnectionStatus;
+  /** Номер сборки service worker — для проверки, что расширение перезагружено после сборки. */
+  buildId: string;
+}
+
+/** Ответ на start / show-original / get-progress. progress = null — content script ещё не внедрён. */
+export interface ProgressMessage {
+  type: 'progress';
+  ok: boolean;
+  error: string | null;
+  progress: TranslationProgress | null;
+}
+
+/** Размер кэша; error — если IndexedDB недоступна. */
+export interface CacheInfoMessage {
+  type: 'cache-info';
+  bytes: number;
+  entries: number;
+  error: string | null;
+}
+
+export interface ResponseMap {
+  'get-status': StatusMessage;
+  'check-server': StatusMessage;
+  start: ProgressMessage;
+  'show-original': ProgressMessage;
+  'get-progress': ProgressMessage;
+  stop: ProgressMessage;
+  toggle: ProgressMessage;
+  'translate-selection': ProgressMessage;
+  'cache-info': CacheInfoMessage;
+  'cache-clear': CacheInfoMessage;
+}
+
+/**
+ * Сообщение пришло со страницы самого расширения (popup, настройки)?
+ * По sender.tab их не отличить: страница настроек открывается во вкладке, и tab у неё есть.
+ * Content script сюда не пишет — его адрес принадлежит сайту.
+ */
+export function isFromExtensionPage(senderUrl: string | undefined, extensionOrigin: string): boolean {
+  return senderUrl !== undefined && senderUrl.startsWith(extensionOrigin);
+}
+
+/** Отправить запрос в service worker и дождаться ответа. */
+export async function sendToBackground<M extends RequestMessage>(message: M): Promise<ResponseMap[M['type']]> {
+  const response = (await chrome.runtime.sendMessage(message)) as ResponseMap[M['type']] | undefined;
+  if (!response) throw new Error('Service worker не ответил');
+  return response;
+}
+
+// ---------- service worker → content script (chrome.tabs.sendMessage) ----------
+
+export interface ContentStartMessage {
+  type: 'lmt-start';
+  targetLang: string;
+  maxBatchTokens: number;
+  displayMode: DisplayMode;
+}
+
+/** Перевести выделенный текст и показать карточку рядом с выделением. */
+export interface ContentSelectionMessage {
+  type: 'lmt-translate-selection';
+  targetLang: string;
+  maxBatchTokens: number;
+  selectionText?: string;
+}
+
+export interface ContentShowOriginalMessage {
+  type: 'lmt-show-original';
+}
+
+export interface ContentGetProgressMessage {
+  type: 'lmt-get-progress';
+}
+
+/** Стоп: забыть отправленные пачки; неготовые блоки снова ждут команды «Перевести». */
+export interface ContentStopMessage {
+  type: 'lmt-stop';
+}
+
+export type ContentCommand =
+  | ContentStartMessage
+  | ContentShowOriginalMessage
+  | ContentGetProgressMessage
+  | ContentStopMessage
+  | ContentSelectionMessage;
+
+// ---------- порт content ↔ service worker (chrome.runtime.connect) ----------
+
+export const PORT_NAME = 'lmt';
+
+export type Priority = 'high' | 'low';
+
+export interface TranslateBatchMessage {
+  type: 'translate-batch';
+  batchId: string;
+  priority: Priority;
+  items: BatchItem[];
+  sourceLang: string;
+  targetLang: string;
+}
+
+/** Пачка вошла в зону видимости или ушла из неё, пока ждала в очереди. */
+export interface ReprioritizeMessage {
+  type: 'reprioritize';
+  batchId: string;
+  priority: Priority;
+}
+
+/** Отменить все пачки этой вкладки (кнопка «Стоп»). */
+export interface CancelMessage {
+  type: 'cancel';
+}
+
+export type ContentToWorker = TranslateBatchMessage | ReprioritizeMessage | CancelMessage;
+
+export interface BatchPartMessage {
+  type: 'batch-part';
+  batchId: string;
+  id: string;
+  text: string;
+  /** Метки сломаны и после повтора — text уже без меток, вставлять как простой текст. */
+  plain: boolean;
+}
+
+export interface BatchDoneMessage {
+  type: 'batch-done';
+  batchId: string;
+}
+
+export interface BatchErrorMessage {
+  type: 'batch-error';
+  batchId: string;
+  error: string;
+}
+
+export type WorkerToContent = BatchPartMessage | BatchDoneMessage | BatchErrorMessage;

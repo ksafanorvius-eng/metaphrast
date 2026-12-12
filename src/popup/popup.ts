@@ -1,0 +1,181 @@
+import { BUILD_ID } from '../shared/build';
+import { LANGUAGES } from '../shared/lang';
+import { sendToBackground, type ProgressMessage } from '../shared/messages';
+import { getSettings, isDisplayMode, saveSettings, siteOf } from '../shared/settings';
+import type { ConnectionStatus } from '../shared/types';
+
+function $<T extends HTMLElement>(id: string): T {
+  const el = document.getElementById(id);
+  if (!el) throw new Error(`Нет элемента #${id}`);
+  return el as T;
+}
+
+function option(value: string, label: string): HTMLOptionElement {
+  const el = document.createElement('option');
+  el.value = value;
+  el.textContent = label;
+  return el;
+}
+
+const dot = $('dot');
+const statusText = $('status-text');
+const modelBlock = $('model-block');
+const modelSelect = $<HTMLSelectElement>('model');
+const langSelect = $<HTMLSelectElement>('target-lang');
+const translateButton = $<HTMLButtonElement>('translate');
+const originalButton = $<HTMLButtonElement>('show-original');
+const stopButton = $<HTMLButtonElement>('stop');
+const progressBox = $('progress');
+const errorBox = $('error');
+const refreshButton = $<HTMLButtonElement>('refresh');
+const modeSelect = $<HTMLSelectElement>('display-mode');
+const neverRow = $('never-row');
+const neverCheckbox = $<HTMLInputElement>('never-site');
+const siteHost = $('site-host');
+
+const STALE_WORKER =
+  'Расширение пересобрано, но не перезагружено: service worker работает от старой сборки. ' +
+  'Нажмите ⟳ на карточке LM Translate в chrome://extensions и обновите страницу.';
+
+/** Ошибка соединения и ошибка перевода показываются в одном блоке; приоритет — у соединения. */
+let connectionError: string | null = null;
+let translationError: string | null = null;
+let tabId: number | null = null;
+
+function renderError(): void {
+  const text = connectionError ?? translationError;
+  errorBox.hidden = text === null;
+  errorBox.textContent = text ?? '';
+}
+
+function renderStatus(status: ConnectionStatus): void {
+  dot.className = `dot ${status.connected ? 'ok' : 'fail'}`;
+  statusText.textContent = status.connected ? `Подключено: ${status.serverUrl}` : `Нет соединения: ${status.serverUrl}`;
+  connectionError = status.error;
+  renderError();
+
+  modelBlock.hidden = !status.connected;
+  modelSelect.replaceChildren(...status.models.map((m) => option(m.id, m.id)));
+  if (status.model) modelSelect.value = status.model;
+}
+
+function renderProgress(reply: ProgressMessage): void {
+  if (!reply.ok) translationError = reply.error;
+  const p = reply.progress;
+  if (p) {
+    if (reply.ok) translationError = p.lastError;
+    progressBox.hidden = p.total === 0;
+    const failed = p.failed > 0 ? `, ошибок: ${p.failed}` : '';
+    progressBox.textContent = p.showingOriginal
+      ? `Показан оригинал. Переведено ${p.done} из ${p.total} блоков.`
+      : `Переведено ${p.done} из ${p.total} блоков${failed}.`;
+    originalButton.disabled = p.done === 0 || p.showingOriginal;
+    stopButton.disabled = p.pending === 0;
+    translateButton.textContent = p.showingOriginal ? 'Показать перевод' : 'Перевести страницу';
+  }
+  renderError();
+}
+
+async function refreshStatus(): Promise<void> {
+  refreshButton.disabled = true;
+  dot.className = 'dot';
+  statusText.textContent = 'Проверка соединения…';
+  try {
+    const reply = await sendToBackground({ type: 'get-status' });
+    renderStatus(reply.status);
+    if (reply.buildId !== BUILD_ID) {
+      connectionError = STALE_WORKER;
+      renderError();
+    }
+  } catch (err) {
+    dot.className = 'dot fail';
+    statusText.textContent = 'Ошибка расширения';
+    connectionError = String(err);
+    renderError();
+  } finally {
+    refreshButton.disabled = false;
+  }
+}
+
+async function pollProgress(): Promise<void> {
+  if (tabId === null) return;
+  try {
+    renderProgress(await sendToBackground({ type: 'get-progress', tabId }));
+  } catch {
+    // service worker перезапускается — попробуем на следующем тике
+  }
+}
+
+async function translate(): Promise<void> {
+  if (tabId === null) return;
+  translateButton.disabled = true;
+  translationError = null;
+  renderError();
+  try {
+    renderProgress(await sendToBackground({ type: 'start', tabId }));
+  } catch (err) {
+    translationError = String(err);
+    renderError();
+  } finally {
+    translateButton.disabled = false;
+  }
+}
+
+/** Команда вкладке; ошибку показываем, а не теряем. */
+async function command(type: 'show-original' | 'stop'): Promise<void> {
+  if (tabId === null) return;
+  try {
+    renderProgress(await sendToBackground({ type, tabId }));
+  } catch (err) {
+    translationError = `Команда не выполнена: ${String(err)}`;
+    renderError();
+  }
+}
+
+async function stop(): Promise<void> {
+  stopButton.disabled = true;
+  await command('stop');
+}
+
+/** «Никогда не переводить автоматически»: сайт в списке neverSites (поддомены тоже). */
+async function setNever(site: string, never: boolean): Promise<void> {
+  const { neverSites } = await getSettings();
+  const rest = neverSites.filter((s) => s !== site);
+  await saveSettings({ neverSites: never ? [...rest, site] : rest });
+}
+
+async function init(): Promise<void> {
+  const settings = await getSettings();
+  langSelect.replaceChildren(...LANGUAGES.map((l) => option(l.code, l.ruName)));
+  langSelect.value = settings.targetLang;
+  modeSelect.value = settings.displayMode;
+
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  tabId = tab?.id ?? null;
+  if (tabId === null) translateButton.disabled = true;
+
+  const site = siteOf(tab?.url);
+  if (site) {
+    neverRow.hidden = false;
+    siteHost.textContent = site;
+    neverCheckbox.checked = settings.neverSites.includes(site);
+    neverCheckbox.addEventListener('change', () => void setNever(site, neverCheckbox.checked));
+  }
+
+  await Promise.all([refreshStatus(), pollProgress()]);
+  setInterval(() => void pollProgress(), 500);
+}
+
+modelSelect.addEventListener('change', () => void saveSettings({ model: modelSelect.value }));
+langSelect.addEventListener('change', () => void saveSettings({ targetLang: langSelect.value }));
+// Страница перерисовывается сама: content script следит за displayMode в chrome.storage.
+modeSelect.addEventListener('change', () => {
+  if (isDisplayMode(modeSelect.value)) void saveSettings({ displayMode: modeSelect.value });
+});
+translateButton.addEventListener('click', () => void translate());
+originalButton.addEventListener('click', () => void command('show-original'));
+stopButton.addEventListener('click', () => void stop());
+refreshButton.addEventListener('click', () => void refreshStatus());
+$('open-options').addEventListener('click', () => void chrome.runtime.openOptionsPage());
+
+void init();

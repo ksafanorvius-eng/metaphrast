@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest';
+import {
+  hostMatches,
+  normalizeHost,
+  normalizeServerUrl,
+  shouldAutoTranslate,
+  siteOf,
+} from '../../src/shared/settings';
+
+describe('normalizeServerUrl', () => {
+  it('оставляет корректный адрес без изменений', () => {
+    expect(normalizeServerUrl('http://localhost:1234/v1')).toBe('http://localhost:1234/v1');
+  });
+
+  it('убирает пробелы и завершающие слэши', () => {
+    expect(normalizeServerUrl('  http://localhost:1234/v1//  ')).toBe('http://localhost:1234/v1');
+    expect(normalizeServerUrl('http://127.0.0.1:11434/v1/')).toBe('http://127.0.0.1:11434/v1');
+  });
+
+  it('принимает адрес без пути и https', () => {
+    expect(normalizeServerUrl('http://localhost:8080/')).toBe('http://localhost:8080');
+    expect(normalizeServerUrl('https://example.com/v1')).toBe('https://example.com/v1');
+  });
+
+  it('отклоняет пустую строку и мусор', () => {
+    expect(normalizeServerUrl('')).toBeNull();
+    expect(normalizeServerUrl('   ')).toBeNull();
+    expect(normalizeServerUrl('localhost:1234')).toBeNull();
+    expect(normalizeServerUrl('не адрес')).toBeNull();
+  });
+
+  it('отклоняет другие схемы, query и учётные данные', () => {
+    expect(normalizeServerUrl('ftp://localhost/v1')).toBeNull();
+    expect(normalizeServerUrl('javascript:alert(1)')).toBeNull();
+    expect(normalizeServerUrl('http://localhost:1234/v1?x=1')).toBeNull();
+    expect(normalizeServerUrl('http://user:pass@localhost:1234/v1')).toBeNull();
+  });
+});
+
+describe('normalizeHost', () => {
+  it('домен из адреса, с www и звёздочкой', () => {
+    expect(normalizeHost('reddit.com')).toBe('reddit.com');
+    expect(normalizeHost('  https://www.Reddit.com/r/rust?x=1 ')).toBe('reddit.com');
+    expect(normalizeHost('*.example.org')).toBe('example.org');
+    expect(normalizeHost('localhost:8080')).toBe('localhost');
+    expect(normalizeHost('пример.рф')).toBe('xn--e1afmkfd.xn--p1ai');
+  });
+
+  it('мусор отклоняется', () => {
+    expect(normalizeHost('')).toBeNull();
+    expect(normalizeHost('not a domain')).toBeNull();
+    expect(normalizeHost('http://')).toBeNull();
+  });
+});
+
+describe('hostMatches и siteOf', () => {
+  it('домен и его поддомены, но не похожие имена', () => {
+    expect(hostMatches('https://old.reddit.com/r/x', ['reddit.com'])).toBe(true);
+    expect(hostMatches('https://reddit.com/', ['reddit.com'])).toBe(true);
+    expect(hostMatches('https://notreddit.com/', ['reddit.com'])).toBe(false);
+    expect(hostMatches('chrome://extensions', ['extensions'])).toBe(false);
+  });
+
+  it('siteOf — домен страницы без www, только http(s)', () => {
+    expect(siteOf('https://www.example.com/a')).toBe('example.com');
+    expect(siteOf('chrome://newtab/')).toBeNull();
+    expect(siteOf(undefined)).toBeNull();
+  });
+});
+
+describe('shouldAutoTranslate', () => {
+  const none = { autoSites: [], autoLangs: [], neverSites: [] };
+  const lang = (code: string) => async () => code;
+  const noLang = async (): Promise<string> => {
+    throw new Error('язык не должен определяться');
+  };
+
+  it('выключено, пока списки пусты', async () => {
+    expect(await shouldAutoTranslate('https://reddit.com/', none, noLang)).toBe(false);
+  });
+
+  it('сайт из списка — без определения языка', async () => {
+    expect(await shouldAutoTranslate('https://www.reddit.com/', { ...none, autoSites: ['reddit.com'] }, noLang)).toBe(true);
+  });
+
+  it('по языку страницы', async () => {
+    const settings = { ...none, autoLangs: ['ja', 'zh'] };
+    expect(await shouldAutoTranslate('https://news.example.jp/', settings, lang('ja'))).toBe(true);
+    expect(await shouldAutoTranslate('https://news.example.com/', settings, lang('en'))).toBe(false);
+  });
+
+  it('«Не переводить» сильнее обоих списков', async () => {
+    const settings = { autoSites: ['github.com'], autoLangs: ['en'], neverSites: ['github.com'] };
+    expect(await shouldAutoTranslate('https://gist.github.com/', settings, noLang)).toBe(false);
+  });
+
+  it('служебные страницы не переводятся', async () => {
+    expect(await shouldAutoTranslate('chrome://settings/', { ...none, autoLangs: ['en'] }, noLang)).toBe(false);
+  });
+});

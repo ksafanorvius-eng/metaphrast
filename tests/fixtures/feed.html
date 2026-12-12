@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Feed — SPA with infinite scroll</title>
+  <style>
+    body { font: 16px/1.5 sans-serif; max-width: 640px; margin: 2em auto; }
+    .post { border: 1px solid #ccc; border-radius: 6px; padding: 8px 12px; margin-bottom: 12px; min-height: 160px; }
+    .meta { color: #666; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <h1 id="title">Community feed</h1>
+  <main id="feed"></main>
+  <div id="sentinel">Loading more posts</div>
+  <script>
+    // Лента в духе Reddit/X: посты подгружаются при прокрутке, как в SPA (DOM строится из JS).
+    const feed = document.getElementById('feed');
+    let count = 0;
+
+    function makePost(n) {
+      const post = document.createElement('article');
+      post.className = 'post';
+      post.id = `post-${n}`;
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+      meta.textContent = `Posted by user${n}`;
+      const body = document.createElement('p');
+      body.className = 'body';
+      body.append(`Post number ${n} talks about `);
+      const link = document.createElement('a');
+      link.href = `#topic-${n}`;
+      link.textContent = 'interesting topics';
+      body.append(link, ' in the community.');
+      post.append(meta, body);
+      return post;
+    }
+
+    function loadMore(n = 5) {
+      for (let i = 0; i < n; i++) feed.append(makePost(++count));
+    }
+
+    /** Перерисовка поста, как во фреймворке: узел заменяется новым с тем же содержимым. */
+    window.rerenderPost = (n) => {
+      const old = document.getElementById(`post-${n}`);
+      old.replaceWith(makePost(n));
+    };
+
+    loadMore();
+    new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) setTimeout(() => loadMore(), 50);
+    }).observe(document.getElementById('sentinel'));
+  </script>
+</body>
+</html>
