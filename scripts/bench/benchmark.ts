@@ -14,14 +14,23 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { JSDOM } from 'jsdom';
-import { translateBatch, type BatchResult, type TranslateContext } from '../../src/background/llm-client';
-import { PartsAssembler, makeBatches } from '../../src/content/batcher';
+import {
+  PartsAssembler,
+  estimateTokens,
+  hasLetters,
+  isChinese,
+  makeBatches,
+  normalizeLangCode,
+  resolveProfile,
+  stripMarkers,
+  translateBatch,
+  type BatchItem,
+  type BatchResult,
+  type ModelProfile,
+  type TranslateContext,
+} from '@lm-translate/core';
 import { collectBlocks, wrapRun } from '../../src/content/collector';
 import { buildTranslation, segment } from '../../src/content/segmenter';
-import { estimateTokens, hasLetters, isChinese, normalizeLangCode } from '../../src/shared/lang';
-import { stripMarkers } from '../../src/shared/markers';
-import { resolveProfile, type ModelProfile } from '../../src/shared/profiles';
-import type { BatchItem } from '../../src/shared/types';
 
 const DEFAULT_PAGES = ['docs', 'comments', 'table', 'hard-cases', 'zh-news', 'ja-news'];
 

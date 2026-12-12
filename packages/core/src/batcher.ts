@@ -5,9 +5,9 @@
  *   а предложение длиннее лимита — по запятым и пробелам; всё только вне меток <1>…</1>,
  *   чтобы каждая часть оставалась корректной разметкой.
  */
-import { estimateTokens } from '../shared/lang';
-import { hasMarkers, markerDepthAt } from '../shared/markers';
-import type { BatchItem } from '../shared/types';
+import { estimateTokens } from './lang';
+import { hasMarkers, markerDepthAt } from './markers';
+import type { BatchItem } from './types';
 
 export const MAX_BATCH_ITEMS = 20;
 
@@ -151,9 +151,12 @@ export interface AssembledBlock {
  */
 export class PartsAssembler {
   private readonly parts = new Map<string, PartsState>();
+  private readonly joiner: string;
 
   /** @param joiner — чем склеивать переведённые части (пробел; для китайского и японского — пустая строка). */
-  constructor(private readonly joiner = ' ') {}
+  constructor(joiner = ' ') {
+    this.joiner = joiner;
+  }
 
   split(blockId: string, text: string, maxTokens: number): BatchItem[] {
     const chunks = splitLongText(text, maxTokens);

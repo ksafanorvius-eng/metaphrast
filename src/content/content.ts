@@ -7,14 +7,21 @@
  * Пока перевод включён, новые блоки (ленты, SPA) находит MutationObserver и переводит сам;
  * блок, который сайт перерисовал, переводится заново — обычно прямо из кэша.
  */
-import { PartsAssembler, makeBatches } from './batcher';
+import {
+  PartsAssembler,
+  UNKNOWN_LANG,
+  hasLetters,
+  isChinese,
+  makeBatches,
+  normalizeLangCode,
+  stripMarkers,
+  type BatchItem,
+} from '@lm-translate/core';
 import { collectBlocks, isExcluded, wrapRun } from './collector';
 import { DomWatcher, ViewportWatcher, analyzeMutations, isNearViewport, type VisibilityChange } from './observers';
 import { ID_ATTR, Renderer } from './renderer';
 import { SelectionCard } from './selection-card';
 import { segment } from './segmenter';
-import { UNKNOWN_LANG, hasLetters, isChinese, normalizeLangCode } from '../shared/lang';
-import { stripMarkers } from '../shared/markers';
 import {
   PORT_NAME,
   type ContentCommand,
@@ -23,7 +30,7 @@ import {
   type WorkerToContent,
 } from '../shared/messages';
 import { isDisplayMode, type DisplayMode } from '../shared/settings';
-import type { BatchItem, TranslationProgress } from '../shared/types';
+import type { TranslationProgress } from '../shared/types';
 import { WorkTimer } from './work-timer';
 
 const LOG = '[lm-translate]';

@@ -1,5 +1,5 @@
 import { BUILD_ID } from '../shared/build';
-import { LANGUAGES } from '../shared/lang';
+import { LANGUAGES } from '@lm-translate/core';
 import { sendToBackground, type ProgressMessage } from '../shared/messages';
 import { getSettings, isDisplayMode, saveSettings, siteOf } from '../shared/settings';
 import type { ConnectionStatus } from '../shared/types';

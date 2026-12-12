@@ -1,0 +1,16 @@
+/**
+ * @lm-translate/core — движок перевода без Chrome и DOM: клиент к OpenAI-совместимому серверу
+ * (LM Studio, Ollama, llama.cpp), профили моделей и промпты, пачки, метки и проверка ответа,
+ * глоссарий, кэш, очередь. Работает в service worker, content script и Node 18+.
+ */
+export * from './batcher';
+export * from './cache';
+export * from './glossary';
+export * from './lang';
+export * from './llm-client';
+export * from './markers';
+export * from './profiles';
+export * from './prompts';
+export * from './queue';
+export * from './translator';
+export * from './types';

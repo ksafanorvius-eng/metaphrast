@@ -1,5 +1,5 @@
 {
-  // Код, который выполняет Node: фейковый сервер модели, E2E-тесты Playwright, конфиги.
+  // Код, который выполняет Node: фейковый сервер модели, E2E-тесты Playwright, тесты ядра, конфиги.
   // Отдельно от tsconfig.json, чтобы типы Node не попали в код расширения.
   "extends": "./tsconfig.json",
   "compilerOptions": {
@@ -7,5 +7,5 @@
     "allowImportingTsExtensions": true,
     "erasableSyntaxOnly": true
   },
-  "include": ["tests/e2e", "tests/mock-server", "playwright.config.ts", "vitest.config.ts"]
+  "include": ["tests/e2e", "tests/mock-server", "packages/core/tests", "playwright.config.ts", "vitest.config.ts"]
 }

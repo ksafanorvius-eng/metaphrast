@@ -8,7 +8,7 @@
  */
 import { RUN_ATTR, TRANSLATION_CLASS, unwrapRun } from './collector';
 import { buildTranslation, restoreOriginal, type Segment } from './segmenter';
-import { plainFallback } from '../shared/markers';
+import { plainFallback } from '@lm-translate/core';
 import type { DisplayMode } from '../shared/settings';
 
 export const PENDING_CLASS = 'lmt-pending';

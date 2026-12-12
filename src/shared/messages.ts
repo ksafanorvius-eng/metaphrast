@@ -1,5 +1,6 @@
 import type { DisplayMode } from './settings';
-import type { BatchItem, ConnectionStatus, TranslationProgress } from './types';
+import type { BatchItem } from '@lm-translate/core';
+import type { ConnectionStatus, TranslationProgress } from './types';
 
 // ---------- popup/options → service worker (chrome.runtime.sendMessage) ----------
 

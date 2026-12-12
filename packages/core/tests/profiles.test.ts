@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MIN_BATCH_TOKENS, PROFILES, batchTokensLimit, effectiveBatchTokens, resolveProfile } from '../../src/shared/profiles';
+import { MIN_BATCH_TOKENS, PROFILES, batchTokensLimit, effectiveBatchTokens, resolveProfile } from '../src/profiles';
 
 describe('resolveProfile', () => {
   it('Hy-MT3 7B по имени модели', () => {

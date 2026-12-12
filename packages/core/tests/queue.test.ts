@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { TaskQueue } from '../../src/background/queue';
+import { TaskQueue } from '../src/queue';
 
 function deferred() {
   let resolve!: () => void;

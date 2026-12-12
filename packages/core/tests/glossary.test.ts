@@ -6,7 +6,7 @@ import {
   glossaryToCsv,
   parseCsv,
   termsSignature,
-} from '../../src/shared/glossary';
+} from '../src/glossary';
 
 const g = (source: string, target: string) => ({ source, target });
 

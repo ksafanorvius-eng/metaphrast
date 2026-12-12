@@ -1,7 +1,4 @@
-/** Модель из ответа GET /v1/models. */
-export interface ModelInfo {
-  id: string;
-}
+import type { ModelInfo } from '@lm-translate/core';
 
 /** Состояние соединения с сервером модели. */
 export interface ConnectionStatus {
@@ -32,10 +29,4 @@ export interface TranslationProgress {
   elapsedMs: number | null;
   /** Последний перевод прерван кнопкой «Стоп». */
   stopped: boolean;
-}
-
-/** Блок текста в пачке. */
-export interface BatchItem {
-  id: string;
-  text: string;
 }

@@ -1,7 +1,20 @@
-import { TranslationCache, cacheKey } from './cache';
+import {
+  LlmError,
+  TaskQueue,
+  TranslationCache,
+  effectiveBatchTokens,
+  listModels,
+  lookupCached,
+  normalizeLangCode,
+  resolveProfile,
+  translateAndStore,
+  type GlossaryEntry,
+  type ModelInfo,
+  type ModelProfile,
+  type WorkItem,
+} from '@lm-translate/core';
 import { BUILD_ID } from '../shared/build';
-import { LlmError, listModels, translateBatch } from './llm-client';
-import { TaskQueue } from './queue';
+import { getGlossary } from '../shared/glossary-storage';
 import {
   PORT_NAME,
   isFromExtensionPage,
@@ -14,9 +27,6 @@ import {
   type TranslateBatchMessage,
   type WorkerToContent,
 } from '../shared/messages';
-import { findTerms, getGlossary, termsSignature, type GlossaryEntry } from '../shared/glossary';
-import { normalizeLangCode } from '../shared/lang';
-import { effectiveBatchTokens, resolveProfile, type ModelProfile } from '../shared/profiles';
 import {
   autoTranslateEnabled,
   clampConcurrency,
@@ -25,7 +35,7 @@ import {
   shouldAutoTranslate,
   type Settings,
 } from '../shared/settings';
-import type { BatchItem, ConnectionStatus, ModelInfo, TranslationProgress } from '../shared/types';
+import type { ConnectionStatus, TranslationProgress } from '../shared/types';
 
 const LOG = '[lm-translate]';
 
@@ -302,12 +312,6 @@ function post(port: chrome.runtime.Port, message: WorkerToContent): void {
   }
 }
 
-/** Блок, который нужно перевести моделью; key — ключ кэша (null, если кэш выключен или недоступен). */
-interface WorkItem {
-  item: BatchItem;
-  key: string | null;
-}
-
 interface BatchContext {
   backend: Backend;
   profile: ModelProfile;
@@ -337,32 +341,17 @@ async function acceptBatch(port: chrome.runtime.Port, batch: TranslateBatchMessa
     return;
   }
 
-  let work: WorkItem[] = batch.items.map((item) => ({ item, key: null }));
-  if (context.cacheEnabled) {
-    try {
-      // Термины глоссария входят в ключ: после правки глоссария блок переводится заново.
-      const keys = await Promise.all(
-        batch.items.map((i) =>
-          cacheKey(
-            context.profile.id,
-            context.backend.model,
-            batch.targetLang,
-            i.text,
-            termsSignature(findTerms([i.text], context.glossary)),
-          ),
-        ),
-      );
-      const hits = await cache.getMany(keys);
-      work = [];
-      batch.items.forEach((item, i) => {
-        const key = keys[i]!;
-        const hit = hits.get(key);
-        if (hit !== undefined) post(port, { type: 'batch-part', batchId: batch.batchId, id: item.id, text: hit, plain: false });
-        else work.push({ item, key });
-      });
-    } catch (err) {
-      console.warn(LOG, 'Кэш недоступен, перевожу без него:', err);
-    }
+  const { hits, work } = await lookupCached(batch.items, {
+    profile: context.profile,
+    model: context.backend.model,
+    targetLang: batch.targetLang,
+    glossary: context.glossary,
+    cache: context.cacheEnabled ? cache : null,
+    onCacheError: (err) => console.warn(LOG, 'Кэш недоступен, перевожу без него:', err),
+  });
+  for (const item of batch.items) {
+    const hit = hits.get(item.id);
+    if (hit !== undefined) post(port, { type: 'batch-part', batchId: batch.batchId, id: item.id, text: hit, plain: false });
   }
 
   if (work.length === 0) {
@@ -381,8 +370,8 @@ async function runBatch(
   signal: AbortSignal,
 ): Promise<void> {
   try {
-    const result = await translateBatch(
-      work.map((w) => w.item),
+    await translateAndStore(
+      work,
       {
         baseUrl: backend.serverUrl,
         model: backend.model,
@@ -393,17 +382,12 @@ async function runBatch(
         signal,
       },
       (id, text, plain) => post(port, { type: 'batch-part', batchId: batch.batchId, id, text, plain }),
+      {
+        cache: cacheEnabled ? cache : null,
+        onCacheError: (err) => console.warn(LOG, 'Не удалось записать в кэш:', err),
+      },
     );
     post(port, { type: 'batch-done', batchId: batch.batchId });
-
-    if (cacheEnabled) {
-      // В кэш — только окончательные переводы с целыми метками.
-      const entries = work.flatMap(({ item, key }) => {
-        const r = result.get(item.id);
-        return key && r && !r.plain ? [{ key, text: r.text }] : [];
-      });
-      cache.putMany(entries).catch((err: unknown) => console.warn(LOG, 'Не удалось записать в кэш:', err));
-    }
   } catch (err) {
     if (signal.aborted) return;
     if (!(err instanceof LlmError)) console.error(LOG, err);

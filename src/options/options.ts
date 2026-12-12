@@ -1,14 +1,17 @@
 import {
+  LANGUAGES,
+  MIN_BATCH_TOKENS,
+  PROFILES,
+  batchTokensLimit,
   cleanGlossary,
-  getGlossary,
   glossaryFromCsv,
   glossaryToCsv,
-  saveGlossary,
+  isProfileId,
+  resolveProfile,
   type GlossaryEntry,
-} from '../shared/glossary';
-import { LANGUAGES } from '../shared/lang';
+} from '@lm-translate/core';
+import { getGlossary, saveGlossary } from '../shared/glossary-storage';
 import { sendToBackground } from '../shared/messages';
-import { MIN_BATCH_TOKENS, PROFILES, batchTokensLimit, isProfileId, resolveProfile } from '../shared/profiles';
 import {
   clampConcurrency,
   getSettings,

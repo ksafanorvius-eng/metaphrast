@@ -7,7 +7,7 @@ import {
   stripMarkers,
   tokenize,
   validateMarkers,
-} from '../../src/shared/markers';
+} from '../src/markers';
 
 const SRC = 'Read <1>the docs</1> before <2>installing</2>.';
 

@@ -1,6 +1,6 @@
 /**
  * Очередь пачек: приоритеты (видимые — high), ограничение параллельности,
- * смена приоритета ещё не начатых задач и отмена по владельцу (порту вкладки).
+ * смена приоритета ещё не начатых задач и отмена по владельцу (в расширении — порт вкладки).
  */
 export type Task = (signal: AbortSignal) => Promise<void>;
 export type Priority = 'high' | 'low';
@@ -20,11 +20,14 @@ export class TaskQueue<O> {
   private readonly active = new Set<Entry<O>>();
   private seq = 0;
 
-  constructor(
-    private concurrency = 1,
-    /** Вызывается, когда очередь начинает и заканчивает работу (для keep-alive service worker). */
-    private readonly onBusyChange?: (busy: boolean) => void,
-  ) {}
+  private concurrency: number;
+  /** Вызывается, когда очередь начинает и заканчивает работу (для keep-alive service worker). */
+  private readonly onBusyChange: ((busy: boolean) => void) | undefined;
+
+  constructor(concurrency = 1, onBusyChange?: (busy: boolean) => void) {
+    this.concurrency = concurrency;
+    this.onBusyChange = onBusyChange;
+  }
 
   get size(): number {
     return this.pending.length + this.active.size;

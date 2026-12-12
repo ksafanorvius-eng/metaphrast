@@ -1,0 +1,22 @@
+{
+  // Ядро не знает про Chrome и страницу: нет типов chrome и DOM (document, Element).
+  // WebWorker даёт fetch, crypto.subtle, AbortController, IndexedDB — они есть и в service worker, и в Node 18+.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "WebWorker"],
+    "types": [],
+    "strict": true,
+    "noEmit": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "isolatedModules": true,
+    // Только стираемый синтаксис TS: ядро можно запускать в Node с вырезанием типов, без сборки.
+    "erasableSyntaxOnly": true,
+    "skipLibCheck": true
+  },
+  "include": ["src"]
+}

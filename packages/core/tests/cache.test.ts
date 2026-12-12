@@ -1,6 +1,6 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it } from 'vitest';
-import { TranslationCache, cacheKey } from '../../src/background/cache';
+import { TranslationCache, cacheKey } from '../src/cache';
 
 function makeCache(options: { maxBytes?: number; targetBytes?: number; now?: () => number } = {}) {
   return new TranslationCache({ indexedDB: new IDBFactory(), ...options });

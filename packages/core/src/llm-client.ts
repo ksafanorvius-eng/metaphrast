@@ -1,27 +1,28 @@
-import { findTerms, type GlossaryEntry } from '../shared/glossary';
-import { plainFallback, validateMarkers } from '../shared/markers';
-import { HY_DELIMITER, type ModelProfile } from '../shared/profiles';
+import { findTerms, type GlossaryEntry } from './glossary';
+import { plainFallback, validateMarkers } from './markers';
+import { HY_DELIMITER, type ModelProfile } from './profiles';
 import {
   TRANSLATION_JSON_SCHEMA,
   buildGeneralMessages,
   buildHyPrompt,
   type ChatMessage,
   type JsonItem,
-} from '../shared/prompts';
-import type { BatchItem, ModelInfo } from '../shared/types';
+} from './prompts';
+import type { BatchItem, ModelInfo } from './types';
 
 export type LlmErrorKind = 'network' | 'timeout' | 'http' | 'context' | 'bad-response' | 'no-models' | 'aborted';
 
 /** Ошибка обращения к серверу модели; message — готовый текст для пользователя. */
 export class LlmError extends Error {
-  constructor(
-    readonly kind: LlmErrorKind,
-    message: string,
-    /** HTTP-статус, если ошибку вернул сервер. */
-    readonly status?: number,
-  ) {
+  readonly kind: LlmErrorKind;
+  /** HTTP-статус, если ошибку вернул сервер. */
+  readonly status: number | undefined;
+
+  constructor(kind: LlmErrorKind, message: string, status?: number) {
     super(message);
     this.name = 'LlmError';
+    this.kind = kind;
+    this.status = status;
   }
 }
 

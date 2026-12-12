@@ -1,6 +1,7 @@
 /**
  * Глоссарий: пары «исходный термин → перевод» (SPEC.md, «Настройки пользователя»).
- * Хранится в chrome.storage.local. В промпт попадают только термины, которые есть в текущей пачке.
+ * Здесь — чистая логика: поиск терминов, подпись для ключа кэша, CSV. Хранение — у потребителя
+ * (расширение: src/shared/glossary-storage.ts). В промпт попадают только термины из текущей пачки.
  */
 import { stripMarkers } from './markers';
 
@@ -8,8 +9,6 @@ export interface GlossaryEntry {
   source: string;
   target: string;
 }
-
-export const GLOSSARY_KEY = 'glossary';
 
 /** Убирает пустые и повторные термины (повтор — тот же исходный термин без учёта регистра; побеждает последний). */
 export function cleanGlossary(entries: readonly GlossaryEntry[]): GlossaryEntry[] {
@@ -22,21 +21,6 @@ export function cleanGlossary(entries: readonly GlossaryEntry[]): GlossaryEntry[
     bySource.set(s.toLowerCase(), { source: s, target: t });
   }
   return [...bySource.values()];
-}
-
-export async function getGlossary(): Promise<GlossaryEntry[]> {
-  const stored = (await chrome.storage.local.get(GLOSSARY_KEY))[GLOSSARY_KEY] as unknown;
-  if (!Array.isArray(stored)) return [];
-  return cleanGlossary(
-    stored.filter(
-      (e): e is GlossaryEntry =>
-        typeof (e as GlossaryEntry | null)?.source === 'string' && typeof (e as GlossaryEntry).target === 'string',
-    ),
-  );
-}
-
-export async function saveGlossary(entries: readonly GlossaryEntry[]): Promise<void> {
-  await chrome.storage.local.set({ [GLOSSARY_KEY]: cleanGlossary(entries) });
 }
 
 // ---------- Поиск терминов в тексте ----------

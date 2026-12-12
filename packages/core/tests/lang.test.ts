@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { estimateTokens, hasLetters, isAlreadyInLanguage, languageName, normalizeLangCode } from '../../src/shared/lang';
+import { estimateTokens, hasLetters, isAlreadyInLanguage, languageName, normalizeLangCode } from '../src/lang';
 
 describe('hasLetters', () => {
   it('находит буквы любой письменности', () => {

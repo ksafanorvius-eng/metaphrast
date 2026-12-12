@@ -1,4 +1,4 @@
-import type { ProfileId } from './profiles';
+import type { ProfileId } from '@lm-translate/core';
 
 /** Настройки пользователя в chrome.storage.sync. */
 export interface Settings {

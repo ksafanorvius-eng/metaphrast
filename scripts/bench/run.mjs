@@ -11,7 +11,8 @@ await esbuild.build({
   platform: 'node',
   format: 'esm',
   target: 'node22',
-  packages: 'external',
+  // Ядро (@lm-translate/core — исходники TS по ссылке workspace) собирается внутрь, внешние — только пакеты npm.
+  external: ['jsdom'],
   define: { __BUILD_ID__: '"bench"' },
   logLevel: 'warning',
 });

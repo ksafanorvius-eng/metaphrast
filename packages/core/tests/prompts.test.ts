@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { HY_DELIMITER } from '../../src/shared/profiles';
-import { buildGeneralMessages, buildHyPrompt } from '../../src/shared/prompts';
+import { HY_DELIMITER } from '../src/profiles';
+import { buildGeneralMessages, buildHyPrompt } from '../src/prompts';
 
 describe('buildHyPrompt', () => {
   it('один блок — английский шаблон Default Translation', () => {

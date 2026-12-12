@@ -11,8 +11,8 @@ import {
   stripThink,
   translateBatch,
   type TranslateContext,
-} from '../../src/background/llm-client';
-import { PROFILES } from '../../src/shared/profiles';
+} from '../src/llm-client';
+import { PROFILES } from '../src/profiles';
 
 const BASE = 'http://localhost:1234/v1';
 

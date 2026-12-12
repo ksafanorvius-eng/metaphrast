@@ -4,10 +4,13 @@
   "private": true,
   "description": "Перевод страниц через локальную модель в LM Studio",
   "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
     "build": "node build.mjs",
     "watch": "node build.mjs --watch",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p scripts/tsconfig.json",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p packages/core && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p scripts/tsconfig.json",
     "test": "vitest run",
     "test:e2e": "node build.mjs && playwright test",
     "mock-server": "node tests/mock-server/server.ts",

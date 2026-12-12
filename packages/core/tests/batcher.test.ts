@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { PartsAssembler, makeBatches, splitLongText, splitOversized, splitSentences } from '../../src/content/batcher';
-import { estimateTokens } from '../../src/shared/lang';
-import { validateMarkers } from '../../src/shared/markers';
+import { PartsAssembler, makeBatches, splitLongText, splitOversized, splitSentences } from '../src/batcher';
+import { estimateTokens } from '../src/lang';
+import { validateMarkers } from '../src/markers';
 
 const block = (tokens: number, tag = '') => ({ text: 'a'.repeat(tokens * 4), tag });
 
