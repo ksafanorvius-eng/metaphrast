@@ -21,13 +21,21 @@ export class TaskQueue<O> {
   private seq = 0;
 
   constructor(
-    private readonly concurrency = 1,
+    private concurrency = 1,
     /** Вызывается, когда очередь начинает и заканчивает работу (для keep-alive service worker). */
     private readonly onBusyChange?: (busy: boolean) => void,
   ) {}
 
   get size(): number {
     return this.pending.length + this.active.size;
+  }
+
+  /** Меняет число одновременно выполняемых задач; уже начатые не прерываются. */
+  setConcurrency(value: number): void {
+    const next = Math.max(1, Math.floor(value));
+    if (next === this.concurrency) return;
+    this.concurrency = next;
+    this.pump();
   }
 
   push(owner: O, key: string, priority: Priority, task: Task): void {

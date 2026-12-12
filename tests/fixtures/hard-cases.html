@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Hard cases for the translator</title>
+  <style>
+    body { font: 16px/1.5 sans-serif; max-width: 780px; margin: 2em auto; }
+    .toolbar button { margin-right: 6px; }
+    img { width: 16px; height: 16px; vertical-align: middle; background: #ccc; }
+  </style>
+</head>
+<body>
+  <div class="toolbar" id="toolbar">
+    <button id="b-save">Save</button><button id="b-cancel">Cancel</button><button id="b-sign">Sign in</button>
+    <a id="b-next" href="#next">Next →</a>
+  </div>
+
+  <h1 id="caps">BREAKING: CITY COUNCIL APPROVES NEW BUDGET</h1>
+
+  <h2 id="h-inline">Nested and adjacent formatting</h2>
+  <p id="nested">Read the <a href="#guide"><b>official <i>migration</i> guide</b></a> before upgrading, and <b>back up</b><i>everything</i>
+    first.<sup><a href="#fn1">[1]</a></sup><sup><a href="#fn2">[2]</a></sup></p>
+  <p id="atoms">Click the gear icon <img id="gear" alt="settings" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="> in the top right corner,<br>
+    then choose <b>Account</b> → <b>Privacy</b> → <b>Download your data</b>.</p>
+  <p id="code-inline">Set <code>max_retries</code> to <code>0</code> to disable retries, or call <code>client.close()</code> when you
+    are done; otherwise the <code>Session</code> object keeps the connection open.</p>
+
+  <h2 id="h-literal">Text that looks like markup</h2>
+  <p id="literal">In the template, write &lt;1&gt; for the first argument and %% for a literal percent sign; tags like &lt;b&gt; are escaped
+    automatically, and a line containing only %% ends the section.</p>
+  <p id="math">If x &lt; 3 and y &gt; 7, then 2 &lt; 5 &amp;&amp; 9 &gt; 4 — so the condition evaluates to true.</p>
+
+  <h2 id="h-numbers">Numbers, dates and units</h2>
+  <p id="numbers">On 03/04/2025 the U.S. office shipped 1,250 units at $19.99 each (about €18.40), a 12.5% increase over Q4.
+    Dr. Smith noted that the average delivery took 2.5 days, e.g. from Austin, TX to Portland, OR.</p>
+  <p id="version">Version 3.10.2 fixes a crash on Windows 11 24H2 and drops support for Node 18 and Python 3.8.</p>
+
+  <h2 id="h-idioms">Idioms and tone</h2>
+  <p id="idioms">Honestly, the new release is a mixed bag. The UI got a facelift, but under the hood it's the same old story —
+    it still chokes on large files, and support keeps passing the buck. I'm not holding my breath for a fix.</p>
+  <p id="sarcasm">Oh great, another update that "improves performance" by making the app take twice as long to start. Just what
+    I needed on a Monday morning 🙃</p>
+  <p id="quotes">She said, "My grandfather always told me, 'Never trust a map you didn't draw yourself,' and I never forgot it."</p>
+
+  <h2 id="h-mixed">Mixed languages</h2>
+  <p id="mixed">The word <i>umami</i> (旨味) was coined in 1908, while the Russian <i>тоска</i> has no exact English equivalent.</p>
+  <p id="already-ru">Этот абзац уже на русском языке, его переводить не нужно.</p>
+  <p id="single">Overview</p>
+  <ul id="short-list">
+    <li>Fast</li><li>Private</li><li>Free and open source</li><li>Works offline</li>
+  </ul>
+
+  <h2 id="h-long">A very long paragraph</h2>
+  <p id="long">The history of the lighthouse on the northern cape is, in many ways, the history of the town itself. When the first
+    keeper arrived in the spring of 1871, there was no road, no harbour wall and no telegraph line; supplies came by boat once a
+    fortnight, weather permitting, and in bad winters they did not come at all. The keeper, a former ship's carpenter named
+    Elias Moore, kept a <a href="#log">daily log</a> that survives almost complete, and it is from these pages that we know how the
+    light was tended in those early years: the wicks trimmed every four hours, the lenses polished each morning with soft
+    leather, the oil carried up one hundred and twelve steps in copper cans. Moore's entries are short and practical, but every
+    so often a line slips through that tells us more about the man than about the work. "Wind from the north-east all night,"
+    he wrote in January 1874. "The light held. I did not sleep, and neither, I think, did the sea." By the 1890s a small
+    community had grown up around the station. Fishermen built cottages in the shelter of the headland, a school opened in a
+    converted boathouse, and a weekly steamer began calling at the new stone pier. The lighthouse became not just a warning to
+    ships but a landmark for the people who lived beneath it; children were told to head for the light if they were ever lost on
+    the moor, and couples walked out to the cliff edge on summer evenings to watch the beam begin to turn. The arrival of
+    electricity in 1932 changed the work completely. The oil lamps were replaced by a single powerful bulb, the clockwork that
+    turned the lens gave way to an electric motor, and the number of keepers was reduced from three to one. Many in the town
+    saw this as progress; others felt that something had been lost. The last resident keeper, Margaret Hale, retired in 1987,
+    when the light was finally automated and the station was connected to a control centre more than two hundred kilometres
+    away. In her farewell interview with the local paper she said that she would miss the silence most of all, and the feeling,
+    on stormy nights, that the safety of strangers depended on her. Today the keeper's cottage is a small museum. Visitors can
+    climb the tower on weekends from April to October, read facsimiles of Moore's log, and look out over the same stretch of water
+    that he watched for twenty-six years. The light still turns every night, though no one needs to climb the stairs to keep it
+    burning, and on clear evenings it can be seen from almost forty kilometres out at sea.</p>
+</body>
+</html>

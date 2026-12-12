@@ -1,0 +1,8 @@
+{
+  // Скрипт замеров: код расширения + типы Node. Собирается esbuild (scripts/bench/run.mjs).
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": ["node", "chrome"]
+  },
+  "include": ["."]
+}

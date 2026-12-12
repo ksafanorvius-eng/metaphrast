@@ -49,9 +49,29 @@ function specOf(source: string): MarkerSpec {
 /**
  * Перевод содержит те же метки, что исходный текст: каждый id ровно один раз,
  * парные метки правильно вложены, лишних id нет. Порядок может меняться.
+ *
+ * Если исходный текст сам не является правильной разметкой — это текст страницы, похожий на метки
+ * (например, «write <1> for the first argument»), — перевод должен сохранить те же «метки» как текст.
  */
 export function validateMarkers(source: string, translation: string): boolean {
-  const spec = specOf(source);
+  if (!isWellFormed(source)) return markerKeys(source) === markerKeys(translation);
+  return matchesSpec(specOf(source), translation);
+}
+
+/** Метки в тексте образуют правильную разметку: каждая один раз, пары закрыты и вложены. */
+export function isWellFormed(text: string): boolean {
+  return matchesSpec(specOf(text), text);
+}
+
+/** Все похожие на метки фрагменты текста без учёта порядка. */
+function markerKeys(text: string): string {
+  return tokenize(text)
+    .flatMap((t) => (t.kind === 'text' ? [] : [`${t.kind}${t.id}`]))
+    .sort()
+    .join(' ');
+}
+
+function matchesSpec(spec: MarkerSpec, translation: string): boolean {
   const seen = new Set<number>();
   const stack: number[] = [];
   for (const token of tokenize(translation)) {
@@ -75,7 +95,10 @@ export function validateMarkers(source: string, translation: string): boolean {
   return stack.length === 0 && seen.size === spec.pairs.size + spec.atoms.size;
 }
 
-/** Текст без меток — запасной вариант, когда модель сломала разметку. */
+/**
+ * Текст без меток — запасной вариант, когда модель сломала разметку.
+ * Для текста, похожего на метки, используйте plainFallback: там «метки» — часть текста.
+ */
 export function stripMarkers(text: string): string {
   return text.replace(MARKER_RE, '').replace(/[ \t]{2,}/g, ' ').trim();
 }
@@ -105,4 +128,12 @@ export function markerDepthAt(text: string): (index: number) => number {
     }
     return current;
   };
+}
+
+/**
+ * Простой текст вместо перевода со сломанными метками. Если исходный текст — не разметка,
+ * а текст страницы, похожий на метки, убирать из перевода нечего.
+ */
+export function plainFallback(source: string, translation: string): string {
+  return isWellFormed(source) ? stripMarkers(translation) : translation.trim();
 }

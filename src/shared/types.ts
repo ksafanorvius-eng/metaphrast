@@ -28,6 +28,10 @@ export interface TranslationProgress {
   showingOriginal: boolean;
   /** Последняя ошибка перевода. */
   lastError: string | null;
+  /** Время перевода страницы, мс (без пауз, когда переводить нечего); null — ещё не переводили. */
+  elapsedMs: number | null;
+  /** Последний перевод прерван кнопкой «Стоп». */
+  stopped: boolean;
 }
 
 /** Блок текста в пачке. */

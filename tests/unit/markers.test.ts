@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { hasMarkers, markerDepthAt, stripMarkers, tokenize, validateMarkers } from '../../src/shared/markers';
+import {
+  hasMarkers,
+  isWellFormed,
+  markerDepthAt,
+  plainFallback,
+  stripMarkers,
+  tokenize,
+  validateMarkers,
+} from '../../src/shared/markers';
 
 const SRC = 'Read <1>the docs</1> before <2>installing</2>.';
 
@@ -74,5 +82,27 @@ describe('markerDepthAt', () => {
     expect(depth(text.indexOf('b'))).toBe(1);
     expect(depth(text.indexOf('c'))).toBe(2);
     expect(depth(text.indexOf('d'))).toBe(0);
+  });
+});
+
+describe('текст страницы, похожий на метки', () => {
+  const source = 'In the template, write <1> for the first argument.';
+
+  it('isWellFormed отличает разметку от текста', () => {
+    expect(isWellFormed('Read <1>the docs</1> and <x2/>.')).toBe(true);
+    expect(isWellFormed('No markers at all')).toBe(true);
+    expect(isWellFormed(source)).toBe(false);
+    expect(isWellFormed('<1>a</1> <1>b</1>')).toBe(false);
+  });
+
+  it('validateMarkers: «метки» из текста должны остаться в переводе как есть', () => {
+    expect(validateMarkers(source, 'В шаблоне пишите <1> для первого аргумента.')).toBe(true);
+    expect(validateMarkers(source, 'В шаблоне пишите 1 для первого аргумента.')).toBe(false);
+    expect(validateMarkers(source, 'Пишите <1> и <2>.')).toBe(false);
+  });
+
+  it('plainFallback не вырезает «метки» из такого текста', () => {
+    expect(plainFallback(source, ' Пишите <1>, а не <2>. ')).toBe('Пишите <1>, а не <2>.');
+    expect(plainFallback('Read <1>the docs</1>.', 'Читайте <1>документацию.')).toBe('Читайте документацию.');
   });
 });

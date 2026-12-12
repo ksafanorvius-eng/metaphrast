@@ -3,6 +3,7 @@ import { LANGUAGES } from '../shared/lang';
 import { sendToBackground, type ProgressMessage } from '../shared/messages';
 import { getSettings, isDisplayMode, saveSettings, siteOf } from '../shared/settings';
 import type { ConnectionStatus } from '../shared/types';
+import { progressText } from './progress-text';
 
 function $<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -65,10 +66,7 @@ function renderProgress(reply: ProgressMessage): void {
   if (p) {
     if (reply.ok) translationError = p.lastError;
     progressBox.hidden = p.total === 0;
-    const failed = p.failed > 0 ? `, ошибок: ${p.failed}` : '';
-    progressBox.textContent = p.showingOriginal
-      ? `Показан оригинал. Переведено ${p.done} из ${p.total} блоков.`
-      : `Переведено ${p.done} из ${p.total} блоков${failed}.`;
+    progressBox.textContent = progressText(p);
     originalButton.disabled = p.done === 0 || p.showingOriginal;
     stopButton.disabled = p.pending === 0;
     translateButton.textContent = p.showingOriginal ? 'Показать перевод' : 'Перевести страницу';

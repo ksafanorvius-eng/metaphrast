@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  clampConcurrency,
   hostMatches,
   normalizeHost,
   normalizeServerUrl,
@@ -96,5 +97,17 @@ describe('shouldAutoTranslate', () => {
 
   it('служебные страницы не переводятся', async () => {
     expect(await shouldAutoTranslate('chrome://settings/', { ...none, autoLangs: ['en'] }, noLang)).toBe(false);
+  });
+});
+
+describe('clampConcurrency', () => {
+  it('держит число параллельных запросов в пределах 1–4', () => {
+    expect(clampConcurrency(2)).toBe(2);
+    expect(clampConcurrency(0)).toBe(1);
+    expect(clampConcurrency(9)).toBe(4);
+    expect(clampConcurrency(2.6)).toBe(3);
+    expect(clampConcurrency(Number.NaN)).toBe(1);
+    expect(clampConcurrency('3')).toBe(1);
+    expect(clampConcurrency(undefined)).toBe(1);
   });
 });

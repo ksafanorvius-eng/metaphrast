@@ -5,6 +5,7 @@ import {
   completedParts,
   isRetryable,
   listModels,
+  needsStrictDelimiter,
   parseJsonItems,
   splitByDelimiter,
   stripThink,
@@ -280,6 +281,16 @@ describe('разбор ответа', () => {
     expect(splitByDelimiter('Один\n%%\n\n%%\nТри', '\n%%\n')).toEqual(['Один', '', 'Три']);
   });
 
+  it('strict: «%%» внутри строки — текст, разделитель только на отдельной строке', () => {
+    const answer = 'Пишите %% для знака процента.\n%%\nДва\n%%\nТри';
+    expect(splitByDelimiter(answer, '\n%%\n', true)).toEqual(['Пишите %% для знака процента.', 'Два', 'Три']);
+    expect(splitByDelimiter('%%\nОдин\n  %%  \nДва\n%%', '\n%%\n', true)).toEqual(['Один', 'Два']);
+    expect(completedParts('Пишите %% для\n%%\nДв', '\n%%\n', true)).toEqual(['Пишите %% для']);
+    expect(completedParts('Пишите %% для', '\n%%\n', true)).toEqual([]);
+    expect(needsStrictDelimiter(['a', 'write %% here'], '\n%%\n')).toBe(true);
+    expect(needsStrictDelimiter(['a', '100% sure'], '\n%%\n')).toBe(false);
+  });
+
   it('parseJsonItems: id как число и строка, мусор вокруг JSON', () => {
     const map = parseJsonItems('Вот: {"items":[{"id":1,"text":"Раз"},{"id":"2","text":"Два"},{"id":3,"text":""}]} конец');
     expect([...map]).toEqual([
@@ -345,10 +356,60 @@ describe('translateBatch: режим delimiter (Hy-MT3)', () => {
     expect(out).toEqual({ '10': 'Раз.', '11': 'Два.', '12': 'Три.' });
     expect(server.calls).toHaveLength(1);
     const body = server.calls[0]!.body;
-    expect(body).toMatchObject({ model: 'test-model', temperature: 0.7, top_p: 0.6, top_k: 20, repeat_penalty: 1.05, max_tokens: 4096 });
+    expect(body).toMatchObject({ model: 'test-model', temperature: 0.2, top_p: 0.6, top_k: 20, repeat_penalty: 1.05, max_tokens: 4096 });
     expect(body.messages).toHaveLength(1);
     expect(userContent(body)).toContain('One.\n%%\nTwo.\n%%\nThree.');
     expect(body.response_format).toBeUndefined();
+  });
+
+  it('«%%» в тексте страницы не ломает пачку', async () => {
+    const withPercent = [
+      { id: '1', text: 'Write %% for a percent sign.' },
+      { id: '2', text: 'Two.' },
+    ];
+    const server = fakeServer(() => 'Пишите %% для знака процента.\n%%\nДва.');
+    const out = await collect((onItem) => translateBatch(withPercent, ctx('hy-mt3-7b', server.fetchImpl), onItem));
+    expect(out).toEqual({ '1': 'Пишите %% для знака процента.', '2': 'Два.' });
+    expect(server.calls).toHaveLength(1);
+  });
+
+  it('текст, похожий на метки, сохраняется в переводе', async () => {
+    const literal = [{ id: '1', text: 'In the template, write <1> for the first argument.' }];
+    const server = fakeServer(() => 'В шаблоне пишите <1> для первого аргумента.');
+    const out = await collect((onItem) => translateBatch(literal, ctx('hy-mt3-7b', server.fetchImpl), onItem));
+    expect(out).toEqual({ '1': 'В шаблоне пишите <1> для первого аргумента.' });
+    expect(server.calls).toHaveLength(1);
+  });
+
+  it('переполнение контекста: без повторов, пачка делится пополам', async () => {
+    // Так отвечает LM Studio, когда контекст занят параллельными запросами.
+    const overflow = () =>
+      new Response(
+        'data: {"error":{"code":500,"message":"Context size has been exceeded.","type":"server_error"}}\n\n',
+        { headers: { 'Content-Type': 'text/event-stream' } },
+      );
+    const calls: string[] = [];
+    const fetchImpl = async (_url: RequestInfo | URL, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      calls.push(userContent(body));
+      return calls.length === 1 ? overflow() : sseResponse(echoHy(body));
+    };
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const out = await collect((onItem) =>
+      translateBatch(items, { ...ctx('hy-mt3-7b', fetchImpl), retryDelays: [10, 10] }, onItem),
+    );
+    warn.mockRestore();
+    expect(out).toEqual({ '10': 'RU:One.', '11': 'RU:Two.', '12': 'RU:Three.' });
+    expect(calls).toHaveLength(3); // вся пачка (без повторов), затем [One, Two] и [Three]
+  });
+
+  it('переполнение контекста на одном блоке — понятная ошибка', async () => {
+    const fetchImpl = async () => jsonResponse({ error: 'Context size has been exceeded.' }, 500);
+    const err = await expectLlmError(
+      translateBatch([items[0]!], { ...ctx('hy-mt3-7b', fetchImpl), retryDelays: [10] }, () => {}),
+      'context',
+    );
+    expect(err.message).toContain('Context Length');
   });
 
   it('удаляет <think> перед разбором', async () => {

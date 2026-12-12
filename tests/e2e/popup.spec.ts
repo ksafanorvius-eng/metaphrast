@@ -38,7 +38,7 @@ test('кнопки popup: «Перевести», затем «Стоп»', asyn
   await popup.locator('#translate').click();
   await waitFor(() => server.active().length > 0, 10_000, 'первый запрос к модели');
   await expect(popup.locator('#stop')).toBeEnabled();
-  await expect(popup.locator('#progress')).toContainText('Переведено');
+  await expect(popup.locator('#progress')).toContainText(/Переведено \d+ из \d+ блоков · 0:\d\d/);
 
   const stoppedAt = Date.now();
   await popup.locator('#stop').click();
@@ -47,4 +47,21 @@ test('кнопки popup: «Перевести», затем «Стоп»', asyn
   expect(server.active(), 'активный запрос оборван').toEqual([]);
   await expect(popup.locator('#stop')).toBeDisabled();
   await expect(page.locator('.lmt-pending')).toHaveCount(0);
+  await expect(popup.locator('#progress')).toContainText(/^Остановлено на 0:\d\d · переведено \d+ из \d+/);
+});
+
+test('popup: после перевода — «Готово за» и время не идёт', async ({ harness }) => {
+  const { context, page, sw } = harness;
+  const extensionId = new URL((await sw()).url()).host;
+
+  const popup = await context.newPage();
+  await page.bringToFront();
+  await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+  await expect(popup.locator('#status-text')).toContainText('Подключено');
+  await popup.locator('#translate').click();
+  await expect(popup.locator('#progress')).toContainText(/^Готово за 0:\d\d · \d+ блок/, { timeout: 30_000 });
+
+  const result = await popup.locator('#progress').textContent();
+  await sleep(1500);
+  expect(await popup.locator('#progress').textContent(), 'итог не меняется').toBe(result);
 });

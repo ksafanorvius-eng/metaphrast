@@ -1,5 +1,5 @@
 import { findTerms, type GlossaryEntry } from '../shared/glossary';
-import { stripMarkers, validateMarkers } from '../shared/markers';
+import { plainFallback, validateMarkers } from '../shared/markers';
 import { HY_DELIMITER, type ModelProfile } from '../shared/profiles';
 import {
   TRANSLATION_JSON_SCHEMA,
@@ -10,7 +10,7 @@ import {
 } from '../shared/prompts';
 import type { BatchItem, ModelInfo } from '../shared/types';
 
-export type LlmErrorKind = 'network' | 'timeout' | 'http' | 'bad-response' | 'no-models' | 'aborted';
+export type LlmErrorKind = 'network' | 'timeout' | 'http' | 'context' | 'bad-response' | 'no-models' | 'aborted';
 
 /** Ошибка обращения к серверу модели; message — готовый текст для пользователя. */
 export class LlmError extends Error {
@@ -61,6 +61,19 @@ async function withDeadline<T>(
   } finally {
     clearTimeout(handle);
   }
+}
+
+/** Сервер сообщает, что запрос не помещается в контекст модели (LM Studio, llama.cpp, OpenAI). */
+const CONTEXT_OVERFLOW = /context (size|length|window)[^.]*exceed|exceed[^.]*context|context_length_exceeded|too many tokens/i;
+
+const CONTEXT_HINT =
+  'Текст не помещается в контекст модели: увеличьте Context Length при загрузке модели в LM Studio, ' +
+  'уменьшите размер пачки или число параллельных запросов в настройках.';
+
+/** Ошибка сервера: переполнение контекста — отдельный вид, его не повторяют, а делят пачку. */
+function serverError(message: string, status?: number): LlmError {
+  if (CONTEXT_OVERFLOW.test(message)) return new LlmError('context', `${CONTEXT_HINT} (${message.slice(0, 200)})`, status);
+  return new LlmError('http', message, status);
 }
 
 /** Временная ошибка, которую имеет смысл повторить: сеть, таймаут, 5xx, 429, обрыв генерации. */
@@ -121,11 +134,7 @@ async function send(
   if (!response.ok) {
     const statusText = response.statusText ? ` ${response.statusText}` : '';
     const detail = await errorDetail(response);
-    throw new LlmError(
-      'http',
-      `Сервер ответил ошибкой ${response.status}${statusText}${detail ? `: ${detail}` : ''}.`,
-      response.status,
-    );
+    throw serverError(`Сервер ответил ошибкой ${response.status}${statusText}${detail ? `: ${detail}` : ''}.`, response.status);
   }
   return response;
 }
@@ -263,7 +272,7 @@ async function readSse(stream: ReadableStream<Uint8Array>, onProgress?: OnProgre
       return; // неполная или служебная строка
     }
     const error = extractErrorMessage(chunk);
-    if (error) throw new LlmError('http', `Ошибка генерации: ${error.slice(0, 300)}`);
+    if (error) throw serverError(`Ошибка генерации: ${error.slice(0, 300)}`);
     const delta = (chunk as { choices?: { delta?: { content?: unknown } }[] }).choices?.[0]?.delta?.content;
     if (typeof delta === 'string' && delta) {
       out += delta;
@@ -310,14 +319,25 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function delimiterRegExp(delimiter: string): RegExp {
+/**
+ * Разделитель в ответе. Обычно модель может поставить его где угодно, даже посреди строки.
+ * strict — разделитель только на отдельной строке: так делим, если сам переводимый текст
+ * содержит знак разделителя (например, «%%» в документации к шаблонам).
+ */
+function delimiterRegExp(delimiter: string, strict = false): RegExp {
+  const token = escapeRegExp(delimiter.trim() || delimiter);
+  return strict ? new RegExp(`(?:^|\\s*\\n)[ \\t]*${token}[ \\t]*(?=\\n|$)\\s*`) : new RegExp(`\\s*${token}\\s*`);
+}
+
+/** Встречается ли знак разделителя в самих текстах пачки — тогда делить ответ только по отдельным строкам. */
+export function needsStrictDelimiter(texts: readonly string[], delimiter: string): boolean {
   const token = delimiter.trim() || delimiter;
-  return new RegExp(`\\s*${escapeRegExp(token)}\\s*`);
+  return texts.some((t) => t.includes(token));
 }
 
 /** Делит ответ по разделителю; пробелы и переводы строк вокруг разделителя не важны. */
-export function splitByDelimiter(text: string, delimiter: string): string[] {
-  const parts = text.split(delimiterRegExp(delimiter)).map((p) => p.trim());
+export function splitByDelimiter(text: string, delimiter: string, strict = false): string[] {
+  const parts = text.split(delimiterRegExp(delimiter, strict)).map((p) => p.trim());
   while (parts.length > 0 && parts[0] === '') parts.shift();
   while (parts.length > 0 && parts[parts.length - 1] === '') parts.pop();
   return parts;
@@ -327,8 +347,8 @@ export function splitByDelimiter(text: string, delimiter: string): string[] {
  * Готовые части во время стриминга: все, после которых уже пришёл разделитель.
  * Последняя часть может быть не дописана — её не отдаём.
  */
-export function completedParts(textSoFar: string, delimiter: string): string[] {
-  const parts = textSoFar.split(delimiterRegExp(delimiter)).map((p) => p.trim());
+export function completedParts(textSoFar: string, delimiter: string, strict = false): string[] {
+  const parts = textSoFar.split(delimiterRegExp(delimiter, strict)).map((p) => p.trim());
   if (parts.length > 1 && parts[0] === '') parts.shift(); // ответ начался с разделителя
   return parts.slice(0, -1);
 }
@@ -428,7 +448,7 @@ export async function translateBatch(items: readonly BatchItem[], ctx: Translate
       deliver(item.id, retry.text, false);
     } else {
       console.info('[lm-translate] Метки потеряны и после повтора, вставляю простой текст:', item.text);
-      deliver(item.id, stripMarkers(retry.text ?? text), true);
+      deliver(item.id, plainFallback(item.text, retry.text ?? text), true);
     }
   }
 
@@ -447,6 +467,7 @@ function requestBody(ctx: TranslateContext, messages: ChatMessage[], extra: Reco
 async function translateDelimited(items: readonly BatchItem[], ctx: TranslateContext, emit: Emit): Promise<void> {
   const delimiter = ctx.profile.delimiter ?? HY_DELIMITER;
   const texts = items.map((i) => i.text);
+  const strict = needsStrictDelimiter(texts, delimiter);
   const prompt = buildHyPrompt(texts, ctx.sourceLang, ctx.targetLang, delimiter, findTerms(texts, ctx.glossary ?? []));
 
   // Стриминг: часть отдаётся, как только после неё пришёл разделитель.
@@ -454,7 +475,7 @@ async function translateDelimited(items: readonly BatchItem[], ctx: TranslateCon
   const onProgress: OnProgress | undefined =
     items.length > 1
       ? (textSoFar) => {
-          const parts = completedParts(visibleSoFar(textSoFar), delimiter);
+          const parts = completedParts(visibleSoFar(textSoFar), delimiter, strict);
           if (parts.length < shown.length) shown.length = 0; // повтор запроса начал ответ заново
           for (let i = shown.length; i < parts.length && i < items.length; i++) {
             if (!parts[i]) break;
@@ -464,9 +485,15 @@ async function translateDelimited(items: readonly BatchItem[], ctx: TranslateCon
         }
       : undefined;
 
-  const answer = stripThink(
-    await chatCompletion(ctx.baseUrl, requestBody(ctx, [{ role: 'user', content: prompt }]), ctx, onProgress),
-  );
+  let answer: string;
+  try {
+    answer = stripThink(await chatCompletion(ctx.baseUrl, requestBody(ctx, [{ role: 'user', content: prompt }]), ctx, onProgress));
+  } catch (err) {
+    if (!isContextOverflow(err) || items.length === 1) throw err;
+    // Пачка не поместилась в контекст (например, контекст делится между параллельными запросами) — делим пополам.
+    console.warn('[lm-translate] Пачка не помещается в контекст модели. Делю пачку пополам.');
+    return translateHalves(items, ctx, emit, translateDelimited);
+  }
 
   if (items.length === 1) {
     if (!answer) throw new LlmError('bad-response', 'Модель вернула пустой перевод.');
@@ -474,7 +501,7 @@ async function translateDelimited(items: readonly BatchItem[], ctx: TranslateCon
     return;
   }
 
-  const parts = splitByDelimiter(answer, delimiter);
+  const parts = splitByDelimiter(answer, delimiter, strict);
   if (parts.length === items.length && parts.every((p) => p !== '')) {
     items.forEach((item, i) => {
       if (shown[i] !== parts[i]) emit(item, parts[i]!);
@@ -484,9 +511,23 @@ async function translateDelimited(items: readonly BatchItem[], ctx: TranslateCon
   // Модель сломала разделители — делим пачку пополам и переводим половины заново, вплоть до одиночных блоков.
   // Уже показанные части будут перезаписаны.
   console.warn(`[lm-translate] Ожидалось частей: ${items.length}, получено: ${parts.length}. Делю пачку пополам.`);
+  await translateHalves(items, ctx, emit, translateDelimited);
+}
+
+function isContextOverflow(err: unknown): boolean {
+  return err instanceof LlmError && err.kind === 'context';
+}
+
+/** Переводит пачку двумя половинами по очереди. */
+async function translateHalves(
+  items: readonly BatchItem[],
+  ctx: TranslateContext,
+  emit: Emit,
+  translate: (items: readonly BatchItem[], ctx: TranslateContext, emit: Emit) => Promise<void>,
+): Promise<void> {
   const middle = Math.ceil(items.length / 2);
-  await translateDelimited(items.slice(0, middle), ctx, emit);
-  await translateDelimited(items.slice(middle), ctx, emit);
+  await translate(items.slice(0, middle), ctx, emit);
+  await translate(items.slice(middle), ctx, emit);
 }
 
 async function translateJson(
@@ -509,7 +550,15 @@ async function translateJson(
       json_schema: { name: 'translation', strict: true, schema: TRANSLATION_JSON_SCHEMA },
     },
   });
-  const translated = parseJsonItems(stripThink(await chatCompletion(ctx.baseUrl, body, ctx)));
+  let raw: string;
+  try {
+    raw = await chatCompletion(ctx.baseUrl, body, ctx);
+  } catch (err) {
+    if (!isContextOverflow(err) || items.length === 1) throw err;
+    console.warn('[lm-translate] Пачка не помещается в контекст модели. Делю пачку пополам.');
+    return translateHalves(items, ctx, emit, (half, c, e) => translateJson(half, c, e, retryMissing));
+  }
+  const translated = parseJsonItems(stripThink(raw));
 
   const missing: BatchItem[] = [];
   items.forEach((item, i) => {

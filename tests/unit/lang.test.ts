@@ -40,12 +40,12 @@ describe('estimateTokens', () => {
     expect(estimateTokens('a'.repeat(400))).toBe(100);
     expect(estimateTokens('я'.repeat(400))).toBe(100);
   });
-  it('китайский и японский — длина / 1.5', () => {
-    expect(estimateTokens('漢'.repeat(150))).toBe(100);
-    expect(estimateTokens('か'.repeat(150))).toBe(100);
+  it('китайский и японский — по токену на символ', () => {
+    expect(estimateTokens('漢'.repeat(100))).toBe(100);
+    expect(estimateTokens('か'.repeat(100))).toBe(100);
   });
   it('смешанный текст', () => {
-    expect(estimateTokens('漢'.repeat(15) + 'a'.repeat(40))).toBe(20);
+    expect(estimateTokens('漢'.repeat(10) + 'a'.repeat(40))).toBe(20);
   });
 });
 

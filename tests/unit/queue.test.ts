@@ -100,4 +100,33 @@ describe('TaskQueue', () => {
     expect(ran).toEqual(['next']);
     spy.mockRestore();
   });
+
+  it('setConcurrency: больше параллельности — сразу запускаются ждущие задачи', async () => {
+    const queue = new TaskQueue<string>(1);
+    const started: string[] = [];
+    const gates = [deferred(), deferred(), deferred()];
+    gates.forEach((gate, i) =>
+      queue.push('tab', `b${i}`, 'high', async () => {
+        started.push(`b${i}`);
+        await gate.promise;
+      }),
+    );
+    await tick();
+    expect(started).toEqual(['b0']);
+
+    queue.setConcurrency(3);
+    await tick();
+    expect(started).toEqual(['b0', 'b1', 'b2']);
+
+    // Уменьшение не прерывает начатое, а только не даёт запускать новые сверх предела.
+    queue.setConcurrency(1);
+    queue.push('tab', 'b3', 'high', async () => void started.push('b3'));
+    gates[0]!.resolve();
+    gates[1]!.resolve();
+    await flush();
+    expect(started).not.toContain('b3');
+    gates[2]!.resolve();
+    await flush();
+    expect(started).toContain('b3');
+  });
 });

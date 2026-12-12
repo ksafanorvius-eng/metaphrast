@@ -133,10 +133,15 @@ test('«Стоп» на быстрой генерации (короткие за
   server.config.chunkDelayMs = 1;
   await send({ type: 'start', tabId });
   await waitFor(() => server.requests.length >= 3, 10_000, 'несколько запросов');
-  const stoppedAt = Date.now();
+  const stopSent = Date.now();
   await send({ type: 'stop', tabId });
+  const stopDone = Date.now();
   await sleep(2000);
-  expect(server.requests.filter((r) => r.startedAt > stoppedAt)).toEqual([]);
+  // Запрос, отправленный service worker до «Стоп», сервер может записать чуть позже stopSent
+  // (startedAt ставится после чтения тела) — такой должен быть оборван. После ответа на «Стоп»
+  // новых запросов быть не должно вовсе.
+  expect(server.requests.filter((r) => r.startedAt > stopSent && !r.aborted), 'не оборван после «Стоп»').toEqual([]);
+  expect(server.requests.filter((r) => r.startedAt > stopDone), 'новый запрос после «Стоп»').toEqual([]);
   expect((await progress())?.pending).toBe(0);
 });
 

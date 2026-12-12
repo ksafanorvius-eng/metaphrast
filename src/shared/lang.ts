@@ -149,8 +149,12 @@ export function isAlreadyInLanguage(text: string, langCode: string): boolean {
   return script ? count(text, script) / letters > 0.5 : false;
 }
 
-/** Оценка числа токенов: китайский, японский, корейский — длина / 1.5, остальное — длина / 4. */
+/**
+ * Оценка числа токенов: китайский, японский, корейский — по токену на символ, остальное — длина / 4.
+ * Замеры на Hy-MT3 (docs/benchmark.md): китайский ≈ 1,2 символа на токен, японский ≈ 1,0;
+ * прежняя оценка «длина / 1.5» занижала размер пачки на 25–50 %.
+ */
 export function estimateTokens(text: string): number {
   const cjk = count(text, CJK_G);
-  return Math.ceil(cjk / 1.5 + (text.length - cjk) / 4);
+  return Math.ceil(cjk + (text.length - cjk) / 4);
 }

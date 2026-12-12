@@ -20,6 +20,10 @@ export interface Settings {
   autoLangs: string[];
   /** Сайты, которые никогда не переводятся автоматически. Ручной перевод на них работает. */
   neverSites: string[];
+  /** Сколько пачек переводится одновременно (1–4). */
+  concurrency: number;
+  /** Размер пачки в токенах; 0 — из профиля модели. */
+  maxBatchTokens: number;
 }
 
 export type DisplayMode = 'replace' | 'dual';
@@ -38,7 +42,18 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   autoSites: [],
   autoLangs: [],
   neverSites: [],
+  // 2, а не 1 из SPEC: замеры этапа 5 — в 1,6–1,7 раза быстрее, контекст 8192 выдерживает (docs/benchmark.md).
+  concurrency: 2,
+  maxBatchTokens: 0,
 };
+
+export const MAX_CONCURRENCY = 4;
+
+/** Число параллельных запросов в допустимых пределах 1–4. */
+export function clampConcurrency(value: unknown): number {
+  const n = typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : 1;
+  return Math.min(MAX_CONCURRENCY, Math.max(1, n));
+}
 
 /**
  * Приводит адрес сервера к виду `http(s)://host[:port]/path` без завершающего слэша.

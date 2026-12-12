@@ -8,7 +8,7 @@
  */
 import { RUN_ATTR, TRANSLATION_CLASS, unwrapRun } from './collector';
 import { buildTranslation, restoreOriginal, type Segment } from './segmenter';
-import { stripMarkers } from '../shared/markers';
+import { plainFallback } from '../shared/markers';
 import type { DisplayMode } from '../shared/settings';
 
 export const PENDING_CLASS = 'lmt-pending';
@@ -254,7 +254,7 @@ export class Renderer {
       console.info(LOG, 'Метки в переводе не совпали, вставляю простой текст:', { source: entry.segment.text, text });
       entry.plain = true;
     }
-    return [doc.createTextNode(stripMarkers(text))];
+    return [doc.createTextNode(plainFallback(entry.segment.text, text))];
   }
 
   private render(entry: Entry): void {

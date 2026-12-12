@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Getting started — Brook documentation</title>
+  <style>
+    body { font: 16px/1.55 sans-serif; max-width: 780px; margin: 2em auto; }
+    pre { background: #f4f4f4; padding: .8em; overflow: auto; }
+    .note { border-left: 4px solid #3a7; padding: .2em 1em; background: #f2fbf6; }
+    nav a { margin-right: 1em; }
+  </style>
+</head>
+<body>
+  <nav id="nav"><a href="#">Docs</a><a href="#">Guides</a><a href="#">API reference</a><a href="#">Changelog</a></nav>
+
+  <h1 id="title">Getting started with Brook</h1>
+  <p id="lead">Brook is a small command-line tool that keeps two folders in sync. It watches the source folder,
+    copies only the files that have changed, and can run a command after every sync — for example, to rebuild a site
+    or restart a development server.</p>
+
+  <h2 id="install-h">Installation</h2>
+  <p id="install">Brook ships as a single binary with no runtime dependencies. Download the archive for your platform from the
+    <a id="releases-link" href="#releases">releases page</a>, unpack it, and put the <code>brook</code> executable somewhere on your
+    <code>PATH</code>. If you use a package manager, you can install it with one command:</p>
+  <pre><code>brew install brook
+# or
+scoop install brook</code></pre>
+  <p id="verify">To check that the installation worked, run <code>brook --version</code>. You should see a version number such as
+    <code>2.4.1</code>. If the shell says the command was not found, open a new terminal window: some systems only re-read
+    <code>PATH</code> when a session starts.</p>
+
+  <h2 id="first-h">Your first sync</h2>
+  <p id="first">The simplest way to use Brook is to give it two paths. The first one is the <em>source</em>, the second one is the
+    <em>destination</em>:</p>
+  <pre><code>brook ./content ./public/content</code></pre>
+  <p id="first-2">Brook performs an initial copy and then keeps running. Every time you save a file inside <code>./content</code>,
+    the change appears in <code>./public/content</code> within a fraction of a second. Press <kbd>Ctrl</kbd>+<kbd>C</kbd> to stop it.</p>
+
+  <div class="note" id="note">
+    <p id="note-p"><strong>Note:</strong> Brook never deletes files in the destination unless you pass <code>--delete</code>.
+      This makes the default behaviour safe, but it also means that renamed files leave their old copies behind.</p>
+  </div>
+
+  <h2 id="config-h">Configuration file</h2>
+  <p id="config">For anything beyond a quick experiment, it is easier to describe the setup in a file called
+    <code>brook.toml</code> at the root of your project. Brook looks for this file in the current directory and in every parent
+    directory up to your home folder.</p>
+  <pre><code>[sync]
+source = "content"
+destination = "public/content"
+ignore = ["*.tmp", ".DS_Store"]
+
+[hooks]
+after = "npm run build"</code></pre>
+
+  <h3 id="options-h">Options</h3>
+  <table id="options">
+    <tr><th>Option</th><th>Default</th><th>Description</th></tr>
+    <tr><td><code>ignore</code></td><td>empty</td><td id="opt-ignore">Glob patterns for files that should never be copied.</td></tr>
+    <tr><td><code>delete</code></td><td><code>false</code></td><td id="opt-delete">Remove files from the destination when they disappear from the source.</td></tr>
+    <tr><td><code>debounce</code></td><td>200 ms</td><td id="opt-debounce">How long to wait after the last change before syncing. Raise it if your editor saves files in several steps.</td></tr>
+    <tr><td><code>hooks.after</code></td><td>none</td><td id="opt-after">A shell command to run after each successful sync.</td></tr>
+  </table>
+
+  <h2 id="trouble-h">Troubleshooting</h2>
+  <ul id="trouble">
+    <li id="t1"><b>Changes are not picked up on a network drive.</b> File system events are not delivered for many network file
+      systems. Use <code>--poll</code> to check for changes on a timer instead.</li>
+    <li id="t2"><b>The hook runs twice.</b> Your editor probably writes a temporary file and then renames it. Add the temporary
+      file pattern to <code>ignore</code>, or increase <code>debounce</code>.</li>
+    <li id="t3"><b>“Too many open files” on macOS.</b> Raise the limit with <code>ulimit -n 4096</code> before starting Brook.</li>
+  </ul>
+
+  <p id="next">Next, read the <a href="#guide">guide to hooks</a> to learn how to chain several commands, or browse the
+    <a href="#faq">frequently asked questions</a>.</p>
+  <footer id="footer"><p id="footer-p">Last updated on March 3, 2026. Found a mistake? <a href="#edit">Edit this page on GitHub</a>.</p></footer>
+</body>
+</html>

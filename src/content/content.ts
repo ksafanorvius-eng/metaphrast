@@ -24,6 +24,7 @@ import {
 } from '../shared/messages';
 import { isDisplayMode, type DisplayMode } from '../shared/settings';
 import type { BatchItem, TranslationProgress } from '../shared/types';
+import { WorkTimer } from './work-timer';
 
 const LOG = '[lm-translate]';
 const LANG_SAMPLE_CHARS = 2000;
@@ -116,11 +117,21 @@ function main(): void {
 
   card.onClose = () => (selectionJob = null);
 
+  const timer = new WorkTimer();
+
   const progress = (): TranslationProgress => ({
     ...renderer.stats(),
     showingOriginal: renderer.showingOriginal,
     lastError,
+    elapsedMs: timer.elapsed(performance.now()),
+    stopped: timer.stopped,
   });
+
+  /** Таймер идёт, пока в работе есть пачки страницы (перевод выделенного не считается). */
+  function tickTimer(): void {
+    const busy = [...batches.values()].some((state) => state.selection === undefined);
+    timer.update(busy, performance.now());
+  }
 
   function post(message: ContentToWorker): void {
     getPort().postMessage(message);
@@ -242,6 +253,7 @@ function main(): void {
 
   function addBatch(batchId: string, state: BatchState): void {
     batches.set(batchId, state);
+    tickTimer();
     post({
       type: 'translate-batch',
       batchId,
@@ -293,6 +305,7 @@ function main(): void {
     }
     for (const blockId of state.blockIds) batchesOfBlock.get(blockId)?.delete(batchId);
     if (error) lastError = error;
+    tickTimer();
   }
 
   function failAll(error: string): void {
@@ -376,6 +389,7 @@ function main(): void {
   /** «Стоп»: отменяем пачки в service worker, неготовые блоки снова ждут команды «Перевести». */
   function stop(): void {
     active = false;
+    timer.stop(performance.now());
     for (const state of batches.values()) {
       for (const item of state.items) {
         if (state.received.has(item.id) || state.selection !== undefined) continue;
@@ -485,7 +499,8 @@ function main(): void {
   }
 
   async function start(newTargetLang: string, newMaxBatchTokens: number, mode: DisplayMode): Promise<void> {
-    if (targetLang !== null && targetLang !== newTargetLang) resetAll(); // старые переводы не годятся
+    const langChanged = targetLang !== null && targetLang !== newTargetLang;
+    if (langChanged) resetAll(); // старые переводы не годятся
     if (targetLang !== newTargetLang) assembler = new PartsAssembler(joinerFor(newTargetLang));
     targetLang = newTargetLang;
     maxBatchTokens = newMaxBatchTokens;
@@ -512,7 +527,17 @@ function main(): void {
     const found = collectNew([document.body], false);
     near.push(...found.near);
     far.push(...found.far);
-    await queueItems(near, far);
+    // Таймер — от нажатия «Перевести». После «Стоп» продолжаем отсчёт; если переводить нечего
+    // (всё уже переведено, «Показать перевод») — оставляем прежний итог.
+    if (near.length > 0 || far.length > 0) {
+      if (timer.stopped && !langChanged) timer.update(true, performance.now());
+      else timer.reset(performance.now());
+    }
+    try {
+      await queueItems(near, far);
+    } finally {
+      tickTimer();
+    }
   }
 
   function showOriginal(): void {

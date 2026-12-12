@@ -16,9 +16,10 @@ import {
 } from '../shared/messages';
 import { findTerms, getGlossary, termsSignature, type GlossaryEntry } from '../shared/glossary';
 import { normalizeLangCode } from '../shared/lang';
-import { resolveProfile, type ModelProfile } from '../shared/profiles';
+import { effectiveBatchTokens, resolveProfile, type ModelProfile } from '../shared/profiles';
 import {
   autoTranslateEnabled,
+  clampConcurrency,
   getSettings,
   normalizeServerUrl,
   shouldAutoTranslate,
@@ -123,7 +124,9 @@ async function ensureInjected(tabId: number): Promise<string | null> {
 async function translationSetup(): Promise<{ settings: Settings; maxBatchTokens: number }> {
   const settings = await getSettings();
   const { model } = await resolveBackend(settings, true);
-  return { settings, maxBatchTokens: resolveProfile(model, settings.profile).maxBatchTokens };
+  const profile = resolveProfile(model, settings.profile);
+  const concurrency = clampConcurrency(settings.concurrency);
+  return { settings, maxBatchTokens: effectiveBatchTokens(profile, settings.maxBatchTokens, concurrency) };
 }
 
 async function startTranslation(tabId: number): Promise<ProgressMessage> {
@@ -136,6 +139,7 @@ async function startTranslation(tabId: number): Promise<ProgressMessage> {
   const injectError = await ensureInjected(tabId);
   if (injectError) return progressReply(null, injectError);
 
+  stoppedTabs.delete(tabId);
   try {
     const progress = await sendToTab(tabId, {
       type: 'lmt-start',
@@ -168,6 +172,7 @@ async function translateSelection(tabId: number, selectionText?: string): Promis
   }
   const injectError = await ensureInjected(tabId);
   if (injectError) return progressReply(null, injectError);
+  stoppedTabs.delete(tabId);
   try {
     const progress = await sendToTab(tabId, {
       type: 'lmt-translate-selection',
@@ -192,7 +197,20 @@ async function forwardToTab(tabId: number, command: ContentCommand): Promise<Pro
 }
 
 /** Стоп: прерываем запросы вкладки сразу, затем сообщаем странице (она пришлёт cancel для остального). */
+/**
+ * Вкладки, где нажали «Стоп»: пачки, которые страница успела отправить до того, как узнала о стопе,
+ * не принимаются, пока не придёт новая команда перевода. Иначе при параллельных запросах такая пачка
+ * сразу ушла бы в модель.
+ */
+const stoppedTabs = new Set<number>();
+
+function isStopped(port: chrome.runtime.Port): boolean {
+  const tabId = port.sender?.tab?.id;
+  return tabId !== undefined && stoppedTabs.has(tabId);
+}
+
 async function stopTranslation(tabId: number): Promise<ProgressMessage> {
+  stoppedTabs.add(tabId);
   let cancelled = 0;
   for (const port of ports) {
     if (port.sender?.tab?.id === tabId) cancelled += queue.cancelOwner(port);
@@ -302,10 +320,12 @@ interface BatchContext {
  * Делается до очереди, чтобы закэшированные блоки не ждали чужих запросов к модели.
  */
 async function acceptBatch(port: chrome.runtime.Port, batch: TranslateBatchMessage): Promise<void> {
+  if (isStopped(port)) return; // страница сама вернёт блоки в очередь, когда узнает о стопе
   let context: BatchContext;
   try {
     const [settings, glossary] = await Promise.all([getSettings(), getGlossary()]);
     const backend = await resolveBackend(settings);
+    queue.setConcurrency(clampConcurrency(settings.concurrency));
     context = {
       backend,
       profile: resolveProfile(backend.model, settings.profile),
@@ -349,7 +369,7 @@ async function acceptBatch(port: chrome.runtime.Port, batch: TranslateBatchMessa
     post(port, { type: 'batch-done', batchId: batch.batchId });
     return;
   }
-  if (!ports.has(port)) return; // вкладку закрыли, пока искали в кэше
+  if (!ports.has(port) || isStopped(port)) return; // вкладку закрыли или нажали «Стоп», пока искали в кэше
   queue.push(port, batch.batchId, batch.priority, (signal) => runBatch(port, batch, work, context, signal));
 }
 

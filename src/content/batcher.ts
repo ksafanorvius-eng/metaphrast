@@ -2,10 +2,11 @@
  * Сборка пачек (SPEC.md, «Алгоритм», шаг 3).
  * - Соседние блоки собираются в пачку до лимита токенов профиля и не больше 20 блоков.
  * - Блок длиннее лимита делится по предложениям (для китайского и японского граница — 。！？),
- *   но только вне меток <1>…</1>, чтобы каждая часть оставалась корректной разметкой.
+ *   а предложение длиннее лимита — по запятым и пробелам; всё только вне меток <1>…</1>,
+ *   чтобы каждая часть оставалась корректной разметкой.
  */
 import { estimateTokens } from '../shared/lang';
-import { markerDepthAt } from '../shared/markers';
+import { hasMarkers, markerDepthAt } from '../shared/markers';
 import type { BatchItem } from '../shared/types';
 
 export const MAX_BATCH_ITEMS = 20;
@@ -55,12 +56,21 @@ export function splitSentences(text: string): string[] {
   return parts;
 }
 
-/** Делит слишком длинный текст на части не больше maxTokens (предложение длиннее лимита — одной частью). */
+/**
+ * Делит слишком длинный текст на части не больше maxTokens: по предложениям, а предложение длиннее
+ * лимита — ещё и по запятым и пробелам (splitOversized). Иначе такое предложение не уместилось бы в контекст.
+ */
 export function splitLongText(text: string, maxTokens: number): string[] {
   if (estimateTokens(text) <= maxTokens) return [text];
   const chunks: string[] = [];
   let current = '';
   for (const sentence of splitSentences(text)) {
+    if (estimateTokens(sentence) > maxTokens) {
+      if (current.trim()) chunks.push(current.trim());
+      current = '';
+      chunks.push(...splitOversized(sentence, maxTokens));
+      continue;
+    }
     if (current && estimateTokens(current + sentence) > maxTokens) {
       chunks.push(current.trim());
       current = '';
@@ -69,6 +79,58 @@ export function splitLongText(text: string, maxTokens: number): string[] {
   }
   if (current.trim()) chunks.push(current.trim());
   return chunks;
+}
+
+/** Где можно разрезать предложение: после запятой, точки с запятой, двоеточия (и китайских/японских) или на пробеле. */
+const SOFT_BREAK = /[,;:、，；：]\s*|\s+/g;
+const PUNCT_BREAK = /[,;:、，；：]\s*$/;
+
+/**
+ * Режет одно слишком длинное предложение на части не больше maxTokens — только вне меток <1>…</1>.
+ * Предпочитает знаки препинания, если часть выходит хотя бы в половину лимита, иначе режет по пробелу.
+ * Текст без единого места разреза (длинная строка иероглифов без знаков) режется по символам, если в нём нет меток.
+ */
+export function splitOversized(text: string, maxTokens: number): string[] {
+  const depthAt = markerDepthAt(text);
+  const cuts: { at: number; punct: boolean }[] = [];
+  for (const match of text.matchAll(SOFT_BREAK)) {
+    const at = match.index + match[0].length;
+    if (at < text.length && depthAt(at) === 0) cuts.push({ at, punct: PUNCT_BREAK.test(match[0]) });
+  }
+  if (cuts.length === 0 && !hasMarkers(text)) {
+    // Ни пробелов, ни знаков: режем по символам (по кодовым точкам, чтобы не разорвать суррогатную пару).
+    const chars = Array.from(text);
+    const charsPerToken = chars.length / Math.max(1, estimateTokens(text));
+    const step = Math.max(1, Math.floor(maxTokens * charsPerToken));
+    const parts: string[] = [];
+    for (let i = 0; i < chars.length; i += step) parts.push(chars.slice(i, i + step).join(''));
+    return parts;
+  }
+
+  const parts: string[] = [];
+  let start = 0;
+  while (estimateTokens(text.slice(start)) > maxTokens) {
+    let best: number | null = null;
+    let bestPunct: number | null = null;
+    for (const cut of cuts) {
+      if (cut.at <= start) continue;
+      if (estimateTokens(text.slice(start, cut.at)) > maxTokens) break;
+      best = cut.at;
+      if (cut.punct) bestPunct = cut.at;
+    }
+    if (best === null) {
+      // Ни одного разреза в пределах лимита (длинная ссылка, слово) — режем на ближайшем следующем.
+      const next = cuts.find((c) => c.at > start);
+      if (!next) break;
+      best = next.at;
+    } else if (bestPunct !== null && estimateTokens(text.slice(start, bestPunct)) >= maxTokens / 2) {
+      best = bestPunct;
+    }
+    parts.push(text.slice(start, best).trim());
+    start = best;
+  }
+  parts.push(text.slice(start).trim());
+  return parts.filter(Boolean);
 }
 
 interface PartsState {

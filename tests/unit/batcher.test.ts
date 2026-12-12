@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PartsAssembler, makeBatches, splitLongText, splitSentences } from '../../src/content/batcher';
+import { PartsAssembler, makeBatches, splitLongText, splitOversized, splitSentences } from '../../src/content/batcher';
 import { estimateTokens } from '../../src/shared/lang';
 import { validateMarkers } from '../../src/shared/markers';
 
@@ -26,8 +26,8 @@ describe('makeBatches', () => {
     expect(makeBatches(blocks, 2000).map((b) => b.map((x) => x.tag))).toEqual([['a'], ['big'], ['b']]);
   });
 
-  it('CJK-текст считается по длине / 1.5', () => {
-    const cjk = { text: '漢'.repeat(1500) }; // 1000 токенов
+  it('CJK-текст считается по токену на символ', () => {
+    const cjk = { text: '漢'.repeat(1000) }; // 1000 токенов
     expect(makeBatches([cjk, cjk, cjk], 2000).map((b) => b.length)).toEqual([2, 1]);
   });
 });
@@ -77,10 +77,35 @@ describe('splitLongText', () => {
   });
 
   it('CJK делится по 。', () => {
-    const text = '今日はとても良い天気です。'.repeat(300); // ≈ 2600 токенов
+    const text = '今日はとても良い天気です。'.repeat(300); // ≈ 3900 токенов
     const chunks = splitLongText(text, 1000);
-    expect(chunks.length).toBe(3);
+    expect(chunks.length).toBe(4);
     for (const chunk of chunks) expect(chunk.endsWith('。')).toBe(true);
+    expect(chunks.join('')).toBe(text);
+  });
+
+  it('предложение длиннее лимита режется по запятым и пробелам', () => {
+    const list = Array.from({ length: 300 }, (_, i) => `item number ${i}`).join(', '); // одно «предложение» ≈ 1300 токенов
+    const chunks = splitLongText(`Intro. ${list}.`, 200);
+    expect(chunks.length).toBeGreaterThan(5);
+    for (const chunk of chunks) expect(estimateTokens(chunk)).toBeLessThanOrEqual(200);
+    expect(chunks.join(' ')).toBe(`Intro. ${list}.`);
+    // Где получается — по запятой, а не посреди «item number».
+    expect(chunks.slice(1, -1).every((c) => c.endsWith(','))).toBe(true);
+  });
+
+  it('длинное предложение не режется внутри метки', () => {
+    const text = `${'word '.repeat(100)}<1>${'linked text '.repeat(10)}</1> ${'tail '.repeat(100)}`.trim();
+    const chunks = splitOversized(text, 50);
+    for (const chunk of chunks) expect(validateMarkers(chunk, chunk)).toBe(true);
+    expect(chunks.join(' ')).toBe(text);
+  });
+
+  it('иероглифы без знаков препинания режутся по символам', () => {
+    const text = '漢'.repeat(2000); // ≈ 2000 токенов
+    const chunks = splitLongText(text, 500);
+    expect(chunks.length).toBe(4);
+    for (const chunk of chunks) expect(estimateTokens(chunk)).toBeLessThanOrEqual(500);
     expect(chunks.join('')).toBe(text);
   });
 
@@ -91,9 +116,12 @@ describe('splitLongText', () => {
     for (const chunk of chunks) expect(validateMarkers(chunk, chunk)).toBe(true);
   });
 
-  it('одно огромное предложение остаётся целым', () => {
-    const text = 'word '.repeat(3000).trim();
-    expect(splitLongText(text, 500)).toEqual([text]);
+  it('одно огромное предложение без знаков режется по пробелам', () => {
+    const text = 'word '.repeat(3000).trim(); // ≈ 3750 токенов
+    const chunks = splitLongText(text, 500);
+    expect(chunks.length).toBe(8);
+    for (const chunk of chunks) expect(estimateTokens(chunk)).toBeLessThanOrEqual(500);
+    expect(chunks.join(' ')).toBe(text);
   });
 });
 

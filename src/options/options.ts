@@ -8,8 +8,15 @@ import {
 } from '../shared/glossary';
 import { LANGUAGES } from '../shared/lang';
 import { sendToBackground } from '../shared/messages';
-import { PROFILES, isProfileId, resolveProfile } from '../shared/profiles';
-import { getSettings, normalizeHost, normalizeServerUrl, saveSettings, type Settings } from '../shared/settings';
+import { MIN_BATCH_TOKENS, PROFILES, batchTokensLimit, isProfileId, resolveProfile } from '../shared/profiles';
+import {
+  clampConcurrency,
+  getSettings,
+  normalizeHost,
+  normalizeServerUrl,
+  saveSettings,
+  type Settings,
+} from '../shared/settings';
 import type { ConnectionStatus } from '../shared/types';
 
 function $<T extends HTMLElement>(id: string): T {
@@ -82,7 +89,45 @@ function updateAutoProfileLabel(): void {
   const auto = profileSelect.options[0];
   if (!auto) return;
   auto.textContent = modelSelect.value ? `Авто (${resolveProfile(modelSelect.value).title})` : 'Авто';
+  updateBatchHint();
 }
+
+// ---------- Скорость ----------
+
+const concurrencySelect = $<HTMLSelectElement>('concurrency');
+const batchInput = $<HTMLInputElement>('batch-tokens');
+const batchHint = $('batch-hint');
+
+/** Профиль, который будет использоваться с выбранными сейчас моделью и профилем. */
+function currentProfile() {
+  return resolveProfile(modelSelect.value, profileSelect.value);
+}
+
+function currentConcurrency(): number {
+  return clampConcurrency(Number(concurrencySelect.value));
+}
+
+function updateBatchHint(): void {
+  const profile = currentProfile();
+  const limit = batchTokensLimit(profile, currentConcurrency());
+  batchInput.max = String(limit);
+  batchInput.placeholder = `из профиля: ${Math.min(profile.maxBatchTokens, limit)}`;
+  batchHint.textContent =
+    `Пусто — из профиля «${profile.title}» (${profile.maxBatchTokens}). ` +
+    `Сейчас допустимо ${MIN_BATCH_TOKENS}–${limit}: перевод пачки должен уместиться в ответ модели, ` +
+    'а при параллельных запросах контекст модели делится между ними, поэтому предел меньше. ' +
+    'На скорость размер пачки почти не влияет.';
+}
+
+/** Значение поля «Размер пачки»: 0 — из профиля; иначе в допустимых пределах. */
+function readBatchTokens(): number {
+  const value = Math.round(Number(batchInput.value));
+  if (!batchInput.value.trim() || !Number.isFinite(value) || value <= 0) return 0;
+  return Math.min(batchTokensLimit(currentProfile(), currentConcurrency()), Math.max(MIN_BATCH_TOKENS, value));
+}
+
+profileSelect.addEventListener('change', updateBatchHint);
+concurrencySelect.addEventListener('change', updateBatchHint);
 
 async function check(): Promise<void> {
   checkButton.disabled = true;
@@ -260,12 +305,15 @@ async function save(auto: AutoFields, invalid: string[], permission: Promise<boo
     return;
   }
   urlInput.value = serverUrl;
+  batchInput.value = readBatchTokens() ? String(readBatchTokens()) : '';
   const profile = isProfileId(profileSelect.value) ? profileSelect.value : '';
   const common = {
     serverUrl,
     profile,
     targetLang: langSelect.value,
     cacheEnabled: cacheEnabled.checked,
+    concurrency: currentConcurrency(),
+    maxBatchTokens: readBatchTokens(),
     ...auto,
   } as const;
   const glossary = readGlossary();
@@ -311,6 +359,9 @@ async function init(): Promise<void> {
   langSelect.replaceChildren(...LANGUAGES.map((l) => option(l.code, l.ruName)));
   langSelect.value = settings.targetLang;
   cacheEnabled.checked = settings.cacheEnabled;
+  concurrencySelect.value = String(clampConcurrency(settings.concurrency));
+  batchInput.value = settings.maxBatchTokens > 0 ? String(settings.maxBatchTokens) : '';
+  updateBatchHint();
   autoSitesInput.value = settings.autoSites.join('\n');
   neverSitesInput.value = settings.neverSites.join('\n');
   renderAutoLangs(settings.autoLangs);

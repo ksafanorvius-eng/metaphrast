@@ -11,6 +11,7 @@
     .hint { color: #59636e; font-size: 12px; margin-top: 4px; }
     .inline { display: flex; gap: 8px; }
     input[type=text] { flex: 1; padding: 6px; font: inherit; }
+    input[type=number] { width: 140px; padding: 6px; font: inherit; }
     select { width: 100%; padding: 6px; font: inherit; }
     button { font: inherit; padding: 6px 14px; }
     .result { margin-top: 8px; padding: 8px; border-radius: 6px; overflow-wrap: anywhere; }
@@ -73,6 +74,25 @@
       <button id="cache-clear" type="button">Очистить кэш</button>
     </div>
     <div class="hint">Повторно открытые страницы переводятся из кэша без запросов к модели. Лимит — 50 МБ, старые записи удаляются.</div>
+  </div>
+
+  <h2>Скорость</h2>
+
+  <div class="field">
+    <label for="concurrency">Параллельные запросы</label>
+    <select id="concurrency">
+      <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option>
+    </select>
+    <div class="hint">Hy-MT3 7B на RTX 4080: 1 запрос — 65 токенов/с, 2 — 110, 4 — 140. Работает, если в LM Studio
+      разрешено несколько запросов сразу (параметр модели Max Concurrent Predictions); иначе запросы ждут друг друга.
+      Контекст модели делится между запросами, поэтому при 3–4 пачки автоматически меньше.
+      2 — баланс; 4 — быстрее всего для длинных страниц, но видимая часть экрана появляется чуть медленнее.</div>
+  </div>
+
+  <div class="field">
+    <label for="batch-tokens">Размер пачки, токенов</label>
+    <input id="batch-tokens" type="number" min="200" step="100" placeholder="из профиля">
+    <div id="batch-hint" class="hint"></div>
   </div>
 
   <h2>Автоперевод</h2>

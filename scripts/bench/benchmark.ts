@@ -1,0 +1,524 @@
+/**
+ * Замеры перевода на реальной модели (SPEC.md, этап 5).
+ *
+ * Страницы из tests/fixtures разбираются тем же кодом, что и в расширении (collector → segmenter → batcher),
+ * и переводятся через llm-client напрямую, без кэша. Для каждого сочетания модели, размера пачки,
+ * temperature и числа параллельных запросов пишется время, токены, сбои разделителей и меток,
+ * а также сами переводы — для оценки качества глазами.
+ *
+ *   npm run bench -- --model hy-mt3-7b --batch 1000,2000 --temp 0.2,0.7
+ *   npm run bench -- --model qwen3.8-27b --pages zh-news,ja-news
+ *
+ * Результаты: bench-out/<метка>.json (всё) и bench-out/<метка>.md (сводка и переводы).
+ */
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { parseArgs } from 'node:util';
+import { JSDOM } from 'jsdom';
+import { translateBatch, type BatchResult, type TranslateContext } from '../../src/background/llm-client';
+import { PartsAssembler, makeBatches } from '../../src/content/batcher';
+import { collectBlocks, wrapRun } from '../../src/content/collector';
+import { buildTranslation, segment } from '../../src/content/segmenter';
+import { estimateTokens, hasLetters, isChinese, normalizeLangCode } from '../../src/shared/lang';
+import { stripMarkers } from '../../src/shared/markers';
+import { resolveProfile, type ModelProfile } from '../../src/shared/profiles';
+import type { BatchItem } from '../../src/shared/types';
+
+const DEFAULT_PAGES = ['docs', 'comments', 'table', 'hard-cases', 'zh-news', 'ja-news'];
+
+// ---------- Аргументы ----------
+
+const { values: argv } = parseArgs({
+  options: {
+    server: { type: 'string', default: 'http://localhost:1234/v1' },
+    model: { type: 'string', multiple: true },
+    profile: { type: 'string', default: '' },
+    pages: { type: 'string', default: DEFAULT_PAGES.join(',') },
+    batch: { type: 'string', default: '' },
+    temp: { type: 'string', default: '' },
+    concurrency: { type: 'string', default: '1' },
+    repeat: { type: 'string', default: '1' },
+    target: { type: 'string', default: 'ru' },
+    label: { type: 'string', default: '' },
+    out: { type: 'string', default: 'bench-out' },
+    /** Без запросов к модели: только как страницы делятся на пачки. */
+    dry: { type: 'boolean', default: false },
+  },
+});
+
+function numbers(text: string): number[] {
+  return text
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map(Number)
+    .filter((n) => Number.isFinite(n));
+}
+
+if (!argv.model?.length) {
+  console.error('Укажите модель: npm run bench -- --model hy-mt3-7b');
+  process.exit(1);
+}
+
+// ---------- Счётчик запросов ----------
+
+interface RequestStat {
+  /** Оценка токенов промпта нашей эвристикой (estimateTokens). */
+  estimated: number;
+  promptTokens: number;
+  completionTokens: number;
+  reasoningTokens: number;
+  start: number;
+  firstChunk: number | null;
+  end: number | null;
+}
+
+/** fetch, который просит у сервера usage в потоке и засекает время первого куска и конца ответа. */
+function meteredFetch(requests: RequestStat[]): typeof fetch {
+  return async (input, init) => {
+    const body = JSON.parse(String(init?.body ?? '{}')) as { messages?: { content: string }[] } & Record<string, unknown>;
+    body.stream_options = { include_usage: true };
+    const stat: RequestStat = {
+      estimated: estimateTokens((body.messages ?? []).map((m) => m.content).join('\n')),
+      promptTokens: 0,
+      completionTokens: 0,
+      reasoningTokens: 0,
+      start: performance.now(),
+      firstChunk: null,
+      end: null,
+    };
+    requests.push(stat);
+    const response = await fetch(input, { ...init, body: JSON.stringify(body) });
+    if (!response.body || !(response.headers.get('Content-Type') ?? '').includes('event-stream')) return response;
+
+    const decoder = new TextDecoder();
+    let buffer = '';
+    const inspect = (line: string): void => {
+      if (!line.startsWith('data:') || !line.includes('"usage"')) return;
+      try {
+        const usage = (JSON.parse(line.slice(5)) as { usage?: Record<string, unknown> | null }).usage;
+        if (!usage) return;
+        stat.promptTokens = Number(usage.prompt_tokens) || 0;
+        stat.completionTokens = Number(usage.completion_tokens) || 0;
+        const details = usage.completion_tokens_details as { reasoning_tokens?: number } | undefined;
+        stat.reasoningTokens = Number(details?.reasoning_tokens) || 0;
+      } catch {
+        // не JSON — пропускаем
+      }
+    };
+    const tap = new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        stat.firstChunk ??= performance.now();
+        // llm-client перестаёт читать поток после [DONE], и flush может не вызваться — конец засекаем по куску.
+        stat.end = performance.now();
+        buffer += decoder.decode(chunk, { stream: true });
+        let newline: number;
+        while ((newline = buffer.indexOf('\n')) >= 0) {
+          inspect(buffer.slice(0, newline).trim());
+          buffer = buffer.slice(newline + 1);
+        }
+        controller.enqueue(chunk);
+      },
+      flush() {
+        inspect(buffer.trim());
+        stat.end = performance.now();
+      },
+    });
+    return new Response(response.body.pipeThrough(tap), {
+      status: response.status,
+      statusText: response.statusText,
+      headers: response.headers,
+    });
+  };
+}
+
+// ---------- Сообщения llm-client ----------
+
+/** llm-client пишет о повторах и запасных вариантах в консоль — считаем эти сообщения. */
+function captureConsole(): { counts: { splits: number; markerFallbacks: number; retries: number }; restore: () => void } {
+  const counts = { splits: 0, markerFallbacks: 0, retries: 0 };
+  const original = { warn: console.warn, info: console.info };
+  const count = (args: unknown[]): void => {
+    const text = args.map(String).join(' ');
+    if (text.includes('Делю пачку пополам')) counts.splits++;
+    else if (text.includes('Метки потеряны')) counts.markerFallbacks++;
+    else if (text.includes('Повтор через')) counts.retries++;
+  };
+  console.warn = (...args: unknown[]) => count(args);
+  console.info = (...args: unknown[]) => count(args);
+  return { counts, restore: () => Object.assign(console, original) };
+}
+
+// ---------- Проверки качества ----------
+
+const LETTER = /\p{L}/gu;
+const CYRILLIC = /\p{Script=Cyrillic}/gu;
+const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu;
+
+function count(text: string, re: RegExp): number {
+  return text.match(re)?.length ?? 0;
+}
+
+/** Подозрительные переводы — повод посмотреть глазами, а не приговор. */
+function flagsFor(source: string, translation: string, sourceLang: string, plain: boolean): string[] {
+  const flags: string[] = [];
+  const src = stripMarkers(source);
+  const out = stripMarkers(translation);
+  if (plain) flags.push('метки потеряны');
+  if (!out.trim()) return [...flags, 'пусто'];
+  // Короткие строки (названия, числа, одно слово) проверять по письменности и длине бессмысленно.
+  const short = src.trim().split(/\s+/).length < 4 && src.length < 24;
+  const letters = count(out, LETTER);
+  if (!short && letters > 0 && count(out, CYRILLIC) / letters < 0.3) flags.push('мало кириллицы');
+  const cjkSource = sourceLang === 'ja' || isChinese(sourceLang);
+  if (cjkSource && count(out, CJK) > 0) flags.push(`иероглифы: ${count(out, CJK)}`);
+  const ratio = out.length / Math.max(1, src.length);
+  const [low, high] = cjkSource ? [0.8, 6] : [0.5, 2.2];
+  if (!short && (ratio < low || ratio > high)) flags.push(`длина ×${ratio.toFixed(2)}`);
+  if (/^(перевод|translation|译文)\s*[:：]/i.test(out) || /(примечание|note:)/i.test(out)) flags.push('пояснения');
+  return flags;
+}
+
+// ---------- Страница ----------
+
+interface PreparedPage {
+  name: string;
+  sourceLang: string;
+  items: BatchItem[];
+  /** Сегменты блоков: проверка, что перевод собирается обратно в DOM. */
+  segments: Map<string, ReturnType<typeof segment>>;
+  document: Document;
+}
+
+/**
+ * Составные страницы: тексты нескольких страниц одного языка подряд. Отдельные страницы короткие
+ * (1–3 пачки), а размер пачки заметно влияет на скорость только на длинных — как статья в Википедии.
+ */
+const COMBINED: Record<string, string[]> = {
+  'en-all': ['docs', 'comments', 'table', 'hard-cases'],
+};
+
+/** Текст элемента фикстуры с пробелами, схлопнутыми в один. */
+async function fixtureText(fixture: string, selector: string): Promise<string[]> {
+  const { document } = new JSDOM(await readFile(`tests/fixtures/${fixture}.html`, 'utf8')).window;
+  return Array.from(document.querySelectorAll(selector), (el) => (el.textContent ?? '').replace(/\s+/g, ' ').trim());
+}
+
+/** Страница из абзацев: каждый абзац повторяется repeat раз. Текст вставляется как текст, не разметка. */
+function paragraphsPage(lang: string, paragraphs: string[], repeat: number): string {
+  const { document } = new JSDOM('<!doctype html><html><body></body></html>').window;
+  document.documentElement.lang = lang;
+  for (let i = 0; i < repeat; i++) {
+    for (const text of paragraphs) document.body.append(Object.assign(document.createElement('p'), { textContent: text }));
+  }
+  return document.documentElement.outerHTML;
+}
+
+/** Абзац про маяк из hard-cases (~1100 токенов), разрезанный на три абзаца по ~370 токенов. */
+async function lighthouseParagraphs(): Promise<string[]> {
+  const [long] = await fixtureText('hard-cases', '#long');
+  const sentences = long!.match(/[^.!?]+[.!?]+["”]?\s*/g) ?? [long!];
+  const third = Math.ceil(sentences.length / 3);
+  return [0, 1, 2].map((i) => sentences.slice(i * third, (i + 1) * third).join('').trim());
+}
+
+/**
+ * Длинные абзацы, как в Википедии: на них видно, умещается ли перевод пачки в max_tokens.
+ * На страницах с короткими абзацами пачку раньше ограничивает предел в 20 блоков.
+ */
+const GENERATED: Record<string, () => Promise<string>> = {
+  // Абзац про маяк (~1100 токенов), разрезанный на три абзаца по ~370 токенов, три раза.
+  'en-paragraphs': async () => paragraphsPage('en', await lighthouseParagraphs(), 3),
+  // То же, шесть раз: 6 больших пачек — проверка, хватает ли контекста параллельным запросам.
+  'en-paragraphs-x6': async () => paragraphsPage('en', await lighthouseParagraphs(), 6),
+  // Китайской страницы с длинными абзацами нет: повтор одного абзаца модель склеивает, замер выходит неверным.
+};
+
+async function pageHtml(name: string): Promise<string> {
+  const generated = GENERATED[name];
+  if (generated) return generated();
+  const parts = COMBINED[name];
+  if (!parts) return readFile(`tests/fixtures/${name}.html`, 'utf8');
+  const docs = await Promise.all(
+    parts.map(async (part) => new JSDOM(await readFile(`tests/fixtures/${part}.html`, 'utf8')).window.document),
+  );
+  // Чтение разметки своих фикстур, не вставка ответа модели.
+  const bodies = docs.map((doc) => `<section>${doc.body.innerHTML}</section>`).join('');
+  return `<!doctype html><html lang="${docs[0]!.documentElement.lang}"><body>${bodies}</body></html>`;
+}
+
+async function preparePage(name: string, maxBatchTokens: number, targetLang: string): Promise<PreparedPage> {
+  const { window } = new JSDOM(await pageHtml(name));
+  Object.assign(globalThis, { Node: window.Node, NodeFilter: window.NodeFilter });
+  const { document } = window;
+  const sourceLang = normalizeLangCode(document.documentElement.lang);
+  const assembler = new PartsAssembler();
+  const items: BatchItem[] = [];
+  const segments = new Map<string, ReturnType<typeof segment>>();
+  let counter = 0;
+  for (const block of collectBlocks(document.body, { targetLang })) {
+    const el = block.run ? wrapRun(block.run) : block.el;
+    const seg = segment(el);
+    if (!hasLetters(stripMarkers(seg.text))) continue;
+    const id = `${++counter}`;
+    segments.set(id, seg);
+    items.push(...assembler.split(id, seg.text, maxBatchTokens));
+  }
+  return { name, sourceLang, items, segments, document };
+}
+
+// ---------- Прогон ----------
+
+interface ItemResult {
+  id: string;
+  source: string;
+  translation: string;
+  plain: boolean;
+  flags: string[];
+}
+
+interface RunResult {
+  model: string;
+  profile: string;
+  page: string;
+  sourceLang: string;
+  batchTokens: number;
+  temperature: number;
+  concurrency: number;
+  repeat: number;
+  blocks: number;
+  batches: number;
+  requests: number;
+  seconds: number;
+  firstSeconds: number | null;
+  promptTokens: number;
+  completionTokens: number;
+  reasoningTokens: number;
+  /** Реальные токены промпта / оценка estimateTokens. */
+  estimateRatio: number | null;
+  /** Скорость генерации без учёта обработки промпта, токенов в секунду. */
+  decodeSpeed: number | null;
+  splits: number;
+  markerFallbacks: number;
+  retries: number;
+  failedBatches: number;
+  errors: string[];
+  flagged: number;
+  items: ItemResult[];
+}
+
+async function runPage(
+  page: PreparedPage,
+  model: string,
+  profile: ModelProfile,
+  batchTokens: number,
+  concurrency: number,
+  repeat: number,
+): Promise<RunResult> {
+  const requests: RequestStat[] = [];
+  const ctx: TranslateContext = {
+    baseUrl: argv.server,
+    model,
+    profile,
+    sourceLang: page.sourceLang,
+    targetLang: argv.target,
+    fetchImpl: meteredFetch(requests),
+  };
+  const batches = makeBatches(page.items, batchTokens);
+  const results: BatchResult = new Map();
+  const errors: string[] = [];
+  let failedBatches = 0;
+  let firstAt: number | null = null;
+
+  const { counts, restore } = captureConsole();
+  const t0 = performance.now();
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (next < batches.length) {
+      const batch = batches[next++]!;
+      try {
+        const done = await translateBatch(batch, ctx, () => (firstAt ??= performance.now() - t0));
+        for (const [id, value] of done) results.set(id, value);
+      } catch (err) {
+        failedBatches++;
+        errors.push(String((err as Error).message ?? err));
+      }
+    }
+  };
+  try {
+    await Promise.all(Array.from({ length: concurrency }, worker));
+  } finally {
+    restore();
+  }
+  const seconds = (performance.now() - t0) / 1000;
+
+  const items: ItemResult[] = page.items.map((item) => {
+    const got = results.get(item.id);
+    const translation = got?.text ?? '';
+    const plain = got?.plain ?? false;
+    const flags = got ? flagsFor(item.text, translation, page.sourceLang, plain) : ['не переведено'];
+    // Перевод целого блока (не части) должен собираться обратно в DOM.
+    const seg = page.segments.get(item.id);
+    if (got && !plain && seg && buildTranslation(seg, translation, page.document, true) === null) flags.push('не собирается в DOM');
+    return { id: item.id, source: item.text, translation, plain, flags };
+  });
+
+  const sum = (pick: (r: RequestStat) => number): number => requests.reduce((acc, r) => acc + pick(r), 0);
+  const promptTokens = sum((r) => r.promptTokens);
+  const decoding = requests.filter((r) => r.completionTokens > 1 && r.firstChunk !== null && r.end !== null);
+  const decodeSeconds = decoding.reduce((acc, r) => acc + (r.end! - r.firstChunk!) / 1000, 0);
+
+  return {
+    model,
+    profile: profile.id,
+    page: page.name,
+    sourceLang: page.sourceLang,
+    batchTokens,
+    temperature: profile.params.temperature,
+    concurrency,
+    repeat,
+    blocks: new Set(page.items.map((i) => i.id.split('.')[0])).size,
+    batches: batches.length,
+    requests: requests.length,
+    seconds,
+    firstSeconds: firstAt === null ? null : firstAt / 1000,
+    promptTokens,
+    completionTokens: sum((r) => r.completionTokens),
+    reasoningTokens: sum((r) => r.reasoningTokens),
+    estimateRatio: promptTokens > 0 ? promptTokens / sum((r) => (r.promptTokens > 0 ? r.estimated : 0)) : null,
+    decodeSpeed: decodeSeconds > 0 ? decoding.reduce((acc, r) => acc + r.completionTokens, 0) / decodeSeconds : null,
+    splits: counts.splits,
+    markerFallbacks: counts.markerFallbacks,
+    retries: counts.retries,
+    failedBatches,
+    errors,
+    flagged: items.filter((i) => i.flags.length > 0).length,
+    items,
+  };
+}
+
+/** Короткий запрос, чтобы LM Studio загрузила модель до замеров. */
+async function warmUp(model: string): Promise<void> {
+  const started = performance.now();
+  const response = await fetch(`${argv.server}/chat/completions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model, max_tokens: 8, messages: [{ role: 'user', content: 'Hello' }] }),
+  });
+  if (!response.ok) throw new Error(`Модель ${model} не отвечает: ${response.status} ${await response.text()}`);
+  await response.text();
+  console.log(`Модель ${model} готова (${((performance.now() - started) / 1000).toFixed(1)} с).`);
+}
+
+// ---------- Отчёт ----------
+
+const fmt = (n: number | null, digits = 1): string => (n === null || !Number.isFinite(n) ? '—' : n.toFixed(digits));
+
+function configKey(r: RunResult): string {
+  return `${r.model} | ${r.profile} | ${r.batchTokens} | ${r.temperature} | ${r.concurrency}`;
+}
+
+function summaryTables(runs: RunResult[]): string {
+  const lines: string[] = [];
+  lines.push('### По страницам', '');
+  lines.push(
+    '| Модель | Профиль | Страница | Язык | Пачка | t° | Парал. | Блоков | Пачек | Запросов | Время, с | Первый, с | Ток. вход | Ток. выход | Генерация, ток/с | Реальные/оценка | Делений | Без меток | Подозр. | Ошибок |',
+    '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|',
+  );
+  for (const r of runs) {
+    lines.push(
+      `| ${r.model} | ${r.profile} | ${r.page} | ${r.sourceLang} | ${r.batchTokens} | ${r.temperature} | ${r.concurrency} | ${r.blocks} | ${r.batches} | ${r.requests} | ${fmt(r.seconds)} | ${fmt(r.firstSeconds)} | ${r.promptTokens} | ${r.completionTokens}${r.reasoningTokens ? ` (${r.reasoningTokens} рассужд.)` : ''} | ${fmt(r.decodeSpeed, 0)} | ${fmt(r.estimateRatio, 2)} | ${r.splits} | ${r.markerFallbacks} | ${r.flagged} | ${r.failedBatches} |`,
+    );
+  }
+
+  lines.push('', '### Итого по настройкам (все страницы)', '');
+  lines.push(
+    '| Модель | Профиль | Пачка | t° | Парал. | Время, с | Первый блок, с (среднее) | Ток. выход | Выход ток/с | Запросов | Делений | Без меток | Подозр. | Ошибок |',
+    '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|',
+  );
+  const groups = new Map<string, RunResult[]>();
+  for (const r of runs) groups.set(configKey(r), [...(groups.get(configKey(r)) ?? []), r]);
+  for (const group of groups.values()) {
+    const repeats = new Set(group.map((r) => r.repeat)).size;
+    const total = (pick: (r: RunResult) => number): number => group.reduce((acc, r) => acc + pick(r), 0) / repeats;
+    const firsts = group.map((r) => r.firstSeconds).filter((x): x is number => x !== null);
+    const r0 = group[0]!;
+    const seconds = total((r) => r.seconds);
+    lines.push(
+      `| ${r0.model} | ${r0.profile} | ${r0.batchTokens} | ${r0.temperature} | ${r0.concurrency} | ${fmt(seconds)} | ${fmt(firsts.reduce((a, b) => a + b, 0) / Math.max(1, firsts.length))} | ${Math.round(total((r) => r.completionTokens))} | ${fmt(total((r) => r.completionTokens) / seconds, 0)} | ${fmt(total((r) => r.requests), 0)} | ${fmt(total((r) => r.splits), 0)} | ${fmt(total((r) => r.markerFallbacks), 0)} | ${fmt(total((r) => r.flagged), 0)} | ${fmt(total((r) => r.failedBatches), 0)} |`,
+    );
+  }
+  return lines.join('\n');
+}
+
+function reviewSection(runs: RunResult[]): string {
+  const lines: string[] = ['## Переводы', ''];
+  for (const r of runs) {
+    lines.push(`### ${r.page} — ${configKey(r)}${r.repeat > 1 ? ` — повтор ${r.repeat}` : ''}`, '');
+    if (r.errors.length) lines.push(`Ошибки: ${r.errors.join('; ')}`, '');
+    for (const item of r.items) {
+      const flags = item.flags.length ? ` **[${item.flags.join(', ')}]**` : '';
+      lines.push(`- \`${item.id}\`${flags}`, `  - ${item.source}`, `  - ${item.translation || '—'}`);
+    }
+    lines.push('');
+  }
+  return lines.join('\n');
+}
+
+// ---------- Запуск ----------
+
+async function main(): Promise<void> {
+  const pages = argv.pages.split(',').map((s) => s.trim()).filter(Boolean);
+  const concurrencies = numbers(argv.concurrency);
+  const repeats = Math.max(1, Number(argv.repeat) || 1);
+  const label = argv.label || new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  const runs: RunResult[] = [];
+
+  if (argv.dry) {
+    const base = resolveProfile(argv.model![0]!, argv.profile);
+    for (const batchTokens of numbers(argv.batch).length ? numbers(argv.batch) : [base.maxBatchTokens]) {
+      for (const name of pages) {
+        const page = await preparePage(name, batchTokens, argv.target);
+        const sizes = makeBatches(page.items, batchTokens).map((b) => b.reduce((acc, i) => acc + estimateTokens(i.text), 0));
+        console.log(`${name} пачка=${batchTokens}: частей ${page.items.length}, пачек ${sizes.length}, токенов по оценке: ${sizes.join(' ')}`);
+      }
+    }
+    return;
+  }
+
+  for (const model of argv.model!) {
+    await warmUp(model);
+    const base = resolveProfile(model, argv.profile);
+    const batchSizes = numbers(argv.batch).length ? numbers(argv.batch) : [base.maxBatchTokens];
+    const temps = numbers(argv.temp).length ? numbers(argv.temp) : [base.params.temperature];
+    for (const batchTokens of batchSizes) {
+      for (const temperature of temps) {
+        const profile: ModelProfile = { ...base, params: { ...base.params, temperature } };
+        for (const concurrency of concurrencies) {
+          for (let repeat = 1; repeat <= repeats; repeat++) {
+            for (const name of pages) {
+              const page = await preparePage(name, batchTokens, argv.target);
+              const run = await runPage(page, model, profile, batchTokens, concurrency, repeat);
+              runs.push(run);
+              console.log(
+                `${model} ${profile.id} пачка=${batchTokens} t=${temperature} парал.=${concurrency} #${repeat} ${name}: ` +
+                  `${fmt(run.seconds)} с, первый ${fmt(run.firstSeconds)} с, запросов ${run.requests}, ` +
+                  `делений ${run.splits}, без меток ${run.markerFallbacks}, подозр. ${run.flagged}, ошибок ${run.failedBatches}`,
+              );
+            }
+          }
+        }
+      }
+    }
+  }
+
+  await mkdir(argv.out, { recursive: true });
+  const summary = summaryTables(runs);
+  await writeFile(`${argv.out}/${label}.json`, JSON.stringify(runs, null, 2));
+  await writeFile(`${argv.out}/${label}.md`, `# Замеры: ${label}\n\n${summary}\n\n${reviewSection(runs)}`);
+  console.log(`\n${summary}\n\nПодробно: ${argv.out}/${label}.md`);
+}
+
+main().catch((err: unknown) => {
+  console.error(err);
+  process.exit(1);
+});
