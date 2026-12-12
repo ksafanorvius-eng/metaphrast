@@ -4,7 +4,7 @@
  * по нему расширение помнит перевод, чтобы снова показать его без запросов к модели.
  */
 import type { Page } from '@playwright/test';
-import { expect, test, waitFor } from './extension.ts';
+import { expect, test, waitFor, type Harness } from './extension.ts';
 
 /** Разметка body без служебных атрибутов расширения (только чтение, ничего не вставляется). */
 function bodyWithoutIds(page: Page): Promise<string> {
@@ -15,7 +15,7 @@ function bodyWithoutIds(page: Page): Promise<string> {
   });
 }
 
-const PAGES = ['docs.html', 'comments.html', 'table.html', 'hard-cases.html', 'zh-news.html', 'ja-news.html'];
+const PAGES = ['docs.html', 'comments.html', 'table.html', 'hard-cases.html', 'zh-news.html', 'ja-news.html', 'kk-news.html'];
 
 for (const fixture of PAGES) {
   test.describe(fixture, () => {
@@ -63,5 +63,51 @@ test.describe('hard-cases.html: особые случаи', () => {
     // Длинный абзац уходит частями и собирается обратно одним блоком.
     await expect(page.locator('#long')).toContainText('[RU] The history of the lighthouse');
     await expect(page.locator('#long a[href="#log"]')).toHaveCount(1);
+  });
+});
+
+/** Перевод всей страницы до конца (pending = 0, все блоки переведены или с ошибкой). */
+async function translateAll({ send, tabId, progress }: Harness): Promise<void> {
+  await send({ type: 'start', tabId });
+  await waitFor(
+    async () => {
+      const p = await progress();
+      return p !== null && p.total > 0 && p.pending === 0 && p.done + p.failed === p.total;
+    },
+    30_000,
+    'перевод всей страницы',
+  );
+}
+
+test.describe('kk-news.html: казахский → русский (ROADMAP шаг 2)', () => {
+  test.use({ fixture: 'kk-news.html' });
+
+  test('казахские блоки не пропускаются как «уже русские», русский абзац — пропускается', async ({ harness }) => {
+    const { page, progress, server } = harness;
+    await translateAll(harness);
+    expect((await progress())?.failed).toBe(0);
+    for (const id of ['#title', '#p1', '#mixed', '#quote', '#footer']) {
+      await expect(page.locator(id), id).toContainText('[RU]');
+    }
+    await expect(page.locator('#already-ru')).toHaveText('Этот абзац написан по-русски, переводить его на русский не нужно.');
+    expect(server.requests.some((r) => r.prompt.includes('написан по-русски'))).toBe(false);
+  });
+});
+
+test.describe('ru-news.html: русский → казахский (ROADMAP шаг 2)', () => {
+  test.use({ fixture: 'ru-news.html', extraSettings: { targetLang: 'kk' } });
+
+  test('русские блоки переводятся, казахский абзац пропускается, в промпте — Cyrillic Kazakh', async ({ harness }) => {
+    const { page, progress, server } = harness;
+    await translateAll(harness);
+    expect((await progress())?.failed).toBe(0);
+    for (const id of ['#title', '#p1', '#p4', '#quote']) {
+      await expect(page.locator(id), id).toContainText('[RU]');
+    }
+    await expect(page.locator('#already-kk')).toHaveText('Бұл абзац қазақ тілінде жазылған, оны қазақ тіліне аударудың қажеті жоқ.');
+    expect(server.requests.some((r) => r.prompt.includes('қазақ тілінде'))).toBe(false);
+    // Профиль Hy-MT3 (модель hy-mt3-mock): название языка из README Hy-MT3.
+    expect(server.requests.length).toBeGreaterThan(0);
+    expect(server.requests.every((r) => r.prompt.includes('into Cyrillic Kazakh.'))).toBe(true);
   });
 });

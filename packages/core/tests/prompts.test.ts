@@ -24,6 +24,18 @@ describe('buildHyPrompt', () => {
     );
   });
 
+  it('казахский: английское название из README Hy-MT3 — Cyrillic Kazakh', () => {
+    expect(buildHyPrompt(['Привет, мир.'], 'ru', 'kk', HY_DELIMITER)).toBe(
+      'Translate the following text into Cyrillic Kazakh. Note that you should only output the translated result without any additional explanation:\n\nПривет, мир.',
+    );
+  });
+
+  it('казахский в китайском шаблоне — 西里尔哈萨克语', () => {
+    expect(buildHyPrompt(['今天天气很好。'], 'zh', 'kk', HY_DELIMITER)).toBe(
+      '将以下文本翻译为 西里尔哈萨克语，注意只需要输出翻译后的结果，不要额外解释：\n\n今天天气很好。',
+    );
+  });
+
   it('плейсхолдеры в тексте страницы не подставляются', () => {
     const prompt = buildHyPrompt(['Use {target_lang} and $& here'], 'en', 'ru', HY_DELIMITER);
     expect(prompt.endsWith('\n\nUse {target_lang} and $& here')).toBe(true);
@@ -77,6 +89,13 @@ describe('buildGeneralMessages', () => {
     expect(system?.content).not.toContain('{glossary_block}');
     expect(system?.content.endsWith('No explanations, notes or text outside the JSON.')).toBe(true);
     expect(user).toEqual({ role: 'user', content: '{"items":[{"id":1,"text":"Hello"}]}' });
+  });
+
+  it('казахский для JSON-профилей — Kazakh (Cyrillic)', () => {
+    const [system] = buildGeneralMessages([{ id: 1, text: 'Сәлем' }], 'kk', 'ru');
+    expect(system?.content.startsWith('You are a professional translator. Translate every item from Kazakh (Cyrillic) into Russian.')).toBe(true);
+    const [back] = buildGeneralMessages([{ id: 1, text: 'Привет' }], 'ru', 'kk');
+    expect(back?.content).toContain('Write natural, fluent Kazakh (Cyrillic), not word-for-word.');
   });
 
   it('глоссарий — блок «Use these translations for terms:» в конце системного промпта', () => {

@@ -11,6 +11,11 @@ describe('resolveProfile', () => {
     expect(resolveProfile('hy-mt3-a3b-q4_k_m').id).toBe('hy-mt3-30b');
   });
   it('остальные модели — general', () => {
+    expect(resolveProfile('inceptionai/Llama-3.1-Sherkala-8B-Chat-GGUF').id).toBe('sherkala');
+    expect(resolveProfile('sherkala-8b-chat').id).toBe('sherkala');
+    expect(resolveProfile('issai/LLama-3.1-KazLLM-1.0-8B-GGUF').id).toBe('kazllm');
+    expect(resolveProfile('kaz-llm-8b-q8_0').id).toBe('kazllm');
+    expect(resolveProfile('llama-3.1-8b-instruct').id).toBe('general');
     expect(resolveProfile('qwen3.8-27b').id).toBe('general');
     expect(resolveProfile('gemma-3-12b-it').id).toBe('general');
   });
@@ -51,6 +56,20 @@ describe('effectiveBatchTokens', () => {
     expect(effectiveBatchTokens(hy, 300, 4)).toBe(300);
     // Четыре запроса (текст + перевод) укладываются в контекст.
     expect(4 * batchTokensLimit(hy, 4) * 3.6).toBeLessThanOrEqual(hy.contextLimit);
+  });
+
+  it('казахские профили: JSON, контекст 8192, пачка 1200', () => {
+    for (const id of ['sherkala', 'kazllm'] as const) {
+      const p = PROFILES[id];
+      expect(p.mode).toBe('json');
+      expect(p.contextLimit).toBe(8192);
+      expect(effectiveBatchTokens(p, 0)).toBe(1200);
+    }
+  });
+
+  it('свой коэффициент «выход/вход» у профиля уменьшает пачку', () => {
+    const base = PROFILES.sherkala;
+    expect(batchTokensLimit({ ...base, outputPerInputToken: 4 })).toBeLessThan(batchTokensLimit(base));
   });
 
   it('размер пачки из профиля не больше предела профиля', () => {

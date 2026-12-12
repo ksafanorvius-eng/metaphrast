@@ -1,6 +1,6 @@
 /** Профили моделей: формат пачки, параметры генерации, лимиты (SPEC.md, раздел «Профили моделей»). */
 
-export type ProfileId = 'hy-mt3-7b' | 'hy-mt3-30b' | 'general';
+export type ProfileId = 'hy-mt3-7b' | 'hy-mt3-30b' | 'sherkala' | 'kazllm' | 'general';
 
 export interface GenerationParams {
   temperature: number;
@@ -22,6 +22,8 @@ export interface ModelProfile {
   params: GenerationParams;
   maxBatchTokens: number;
   contextLimit: number;
+  /** Во сколько раз перевод длиннее исходного текста в токенах; по умолчанию OUTPUT_PER_INPUT_TOKEN. */
+  outputPerInputToken?: number;
   /** Добавляется к user-сообщению, если имя модели подходит под noThinkMatch. */
   noThinkSuffix?: string;
   noThinkMatch?: RegExp;
@@ -57,6 +59,26 @@ export const PROFILES: Readonly<Record<ProfileId, ModelProfile>> = {
     maxBatchTokens: 1200,
     contextLimit: 8192,
   },
+  // Казахские модели на основе Llama 3.1 8B (docs/ROADMAP.md, шаг 2): инструкционные, режим json
+  // с тем же системным промптом, что у general. Контекст — как обычно загружают в LM Studio.
+  sherkala: {
+    id: 'sherkala',
+    title: 'Sherkala 8B (казахский)',
+    match: /sherkala/i,
+    mode: 'json',
+    params: { temperature: 0.2, top_p: 0.9, max_tokens: 4096 },
+    maxBatchTokens: 1200,
+    contextLimit: 8192,
+  },
+  kazllm: {
+    id: 'kazllm',
+    title: 'ISSAI KazLLM 8B (казахский)',
+    match: /kaz-?llm/i,
+    mode: 'json',
+    params: { temperature: 0.2, top_p: 0.9, max_tokens: 4096 },
+    maxBatchTokens: 1200,
+    contextLimit: 8192,
+  },
   general: {
     id: 'general',
     title: 'Универсальный (JSON)',
@@ -74,11 +96,13 @@ export function isProfileId(value: string): value is ProfileId {
   return Object.hasOwn(PROFILES, value);
 }
 
+const AUTO_ORDER: readonly ProfileId[] = ['hy-mt3-30b', 'hy-mt3-7b', 'sherkala', 'kazllm'];
+
 /** Профиль по имени модели; override — ручной выбор из настроек ('' = авто). */
 export function resolveProfile(modelId: string, override = ''): ModelProfile {
   if (isProfileId(override)) return PROFILES[override];
-  if (PROFILES['hy-mt3-30b'].match.test(modelId)) return PROFILES['hy-mt3-30b'];
-  if (PROFILES['hy-mt3-7b'].match.test(modelId)) return PROFILES['hy-mt3-7b'];
+  // Конкретные профили — раньше общих: 30B раньше 7B (оба подходят под hy-mt), general — последним.
+  for (const id of AUTO_ORDER) if (PROFILES[id].match.test(modelId)) return PROFILES[id];
   return PROFILES.general;
 }
 
@@ -100,8 +124,9 @@ export const OUTPUT_PER_INPUT_TOKEN = 2.6;
  *   поэтому каждому запросу достаётся 1/concurrency контекста (с запасом 10 % на промпт).
  */
 export function batchTokensLimit(profile: ModelProfile, concurrency = 1): number {
-  const byOutput = (profile.params.max_tokens * 0.8) / OUTPUT_PER_INPUT_TOKEN;
-  const byContext = (profile.contextLimit * 0.9) / Math.max(1, concurrency) / (1 + OUTPUT_PER_INPUT_TOKEN);
+  const ratio = profile.outputPerInputToken ?? OUTPUT_PER_INPUT_TOKEN;
+  const byOutput = (profile.params.max_tokens * 0.8) / ratio;
+  const byContext = (profile.contextLimit * 0.9) / Math.max(1, concurrency) / (1 + ratio);
   return Math.max(MIN_BATCH_TOKENS, Math.floor(Math.min(byOutput, byContext) / 100) * 100);
 }
 

@@ -65,3 +65,12 @@ test('popup: после перевода — «Готово за» и время
   await sleep(1500);
   expect(await popup.locator('#progress').textContent(), 'итог не меняется').toBe(result);
 });
+
+test('popup: казахский есть в списке целевых языков', async ({ harness }) => {
+  const { context, page, sw } = harness;
+  const extensionId = new URL((await sw()).url()).host;
+  const popup = await context.newPage();
+  await page.bringToFront();
+  await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+  await expect(popup.locator('#target-lang option[value="kk"]')).toHaveText('Казахский (кириллица)');
+});

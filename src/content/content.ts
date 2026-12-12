@@ -14,6 +14,7 @@ import {
   isChinese,
   makeBatches,
   normalizeLangCode,
+  refineCyrillicLang,
   stripMarkers,
   type BatchItem,
 } from '@lm-translate/core';
@@ -46,17 +47,17 @@ async function detectTextLanguage(sample: string): Promise<string> {
   try {
     const result = await chrome.i18n.detectLanguage(sample.slice(0, LANG_SAMPLE_CHARS));
     const best = [...result.languages].sort((a, b) => b.percentage - a.percentage)[0];
-    return normalizeLangCode(best?.language);
+    return refineCyrillicLang(normalizeLangCode(best?.language), sample);
   } catch (err) {
     console.warn(LOG, 'Не удалось определить язык:', err);
-    return UNKNOWN_LANG;
+    return refineCyrillicLang(UNKNOWN_LANG, sample);
   }
 }
 
 /** Язык страницы: `<html lang>`, затем chrome.i18n.detectLanguage по выборке текста. */
 async function detectPageLanguage(sample: string): Promise<string> {
   const declared = normalizeLangCode(document.documentElement.lang);
-  if (declared !== UNKNOWN_LANG) return declared;
+  if (declared !== UNKNOWN_LANG) return refineCyrillicLang(declared, sample); // lang="ru" над казахским текстом
   return detectTextLanguage(sample);
 }
 

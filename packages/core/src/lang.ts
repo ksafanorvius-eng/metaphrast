@@ -1,7 +1,8 @@
 /**
  * Языки, их названия для промптов и определение письменности.
- * Таблица — 33 базовых языка из раздела Supported Languages README Hy-MT3
- * (https://github.com/Tencent-Hunyuan/Hy-MT3): английское и китайское названия — оттуда дословно.
+ * Таблица — 33 базовых языка из раздела Supported Languages README Hy-MT3 и казахский (кириллица,
+ * `kk-Cyrl` в README, новый в Hy-MT3) (https://github.com/Tencent-Hunyuan/Hy-MT3):
+ * английское и китайское названия — оттуда дословно.
  */
 export interface Language {
   /** Код, который используем внутри расширения (BCP-47, как отдаёт браузер). */
@@ -54,6 +55,9 @@ export const LANGUAGES: readonly Language[] = [
   lang('tl', 'Filipino', '菲律宾语', 'Филиппинский'),
   lang('km', 'Khmer', '高棉语', 'Кхмерский'),
   lang('my', 'Burmese', '缅甸语', 'Бирманский'),
+  // README: «Cyrillic Kazakh | kk-Cyrl | 西里尔哈萨克语». Внутри расширения kk — кириллица (так его отдают
+  // браузер и <html lang> казахстанских сайтов); в README `kk` — арабская графика, её не поддерживаем.
+  lang('kk', 'Cyrillic Kazakh', '西里尔哈萨克语', 'Казахский (кириллица)', 'Kazakh (Cyrillic)'),
 ];
 
 const BY_CODE = new Map(LANGUAGES.map((l) => [l.code, l]));
@@ -104,7 +108,6 @@ const CJK_G = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Ha
 
 /** Языки с собственной письменностью: по ней видно, что текст уже на этом языке. */
 const SCRIPT_BY_LANG: Record<string, RegExp> = {
-  ru: /\p{Script=Cyrillic}/gu,
   uk: /\p{Script=Cyrillic}/gu,
   ko: /\p{Script=Hangul}/gu,
   ar: /\p{Script=Arabic}/gu,
@@ -131,13 +134,75 @@ export function hasLetters(text: string): boolean {
   return LETTER.test(text);
 }
 
+// ---------- Казахский и русский ----------
+
+const CYRILLIC_G = /\p{Script=Cyrillic}/gu;
+/** Буквы казахского алфавита, которых нет в русском (і есть и в украинском, и в белорусском). */
+const KAZAKH_G = /[әғқңөұүһіӘҒҚҢӨҰҮҺІ]/gu;
+/** Только казахские из них — без і, чтобы не принять украинский текст за казахский. */
+const KAZAKH_ONLY_G = /[әғқңөұүһӘҒҚҢӨҰҮҺ]/gu;
+/**
+ * Порог доли казахских букв среди кириллицы. В обычном казахском тексте их 8–15 %;
+ * русский абзац с одним казахским названием («Қарағанды») остаётся заметно ниже 3 %.
+ */
+export const KAZAKH_SHARE = 0.03;
+/** Сколько кириллических букв нужно, чтобы по отсутствию казахских букв решить, что текст русский. */
+const MIN_LETTERS_FOR_RUSSIAN = 200;
+
+interface CyrillicStats {
+  letters: number;
+  cyrillic: number;
+  /** Буквы, которых нет в русском (с і). */
+  nonRussian: number;
+  /** Только казахские (без і). */
+  kazakh: number;
+}
+
+function cyrillicStats(text: string): CyrillicStats {
+  return {
+    letters: count(text, LETTERS_G),
+    cyrillic: count(text, CYRILLIC_G),
+    nonRussian: count(text, KAZAKH_G),
+    kazakh: count(text, KAZAKH_ONLY_G),
+  };
+}
+
+/** Кириллицы больше половины букв, и казахских букв (без і) больше порога — текст казахский. */
+function looksKazakh({ letters, cyrillic, kazakh }: CyrillicStats): boolean {
+  return letters > 0 && cyrillic / letters > 0.5 && kazakh > 0 && kazakh / cyrillic > KAZAKH_SHARE;
+}
+
+/**
+ * Уточняет язык кириллического текста: chrome.i18n.detectLanguage на коротких фрагментах путает
+ * казахский с русским, а двуязычные сайты пишут `<html lang="ru">` и над казахским текстом.
+ * - ru, und + казахские буквы выше порога → kk (украинский и белорусский не трогаем: у них своё і);
+ * - kk, но в длинной выборке нет ни одной казахской буквы → ru.
+ * Остальные языки не трогает.
+ */
+export function refineCyrillicLang(code: string, text: string): string {
+  const stats = cyrillicStats(text);
+  if ((code === 'ru' || code === UNKNOWN_LANG) && looksKazakh(stats)) return 'kk';
+  if (code === 'kk' && stats.nonRussian === 0 && stats.cyrillic >= MIN_LETTERS_FOR_RUSSIAN && stats.cyrillic / stats.letters > 0.5) {
+    return 'ru';
+  }
+  return code;
+}
+
 /**
  * Текст уже на целевом языке? Определяется по письменности: больше 50 % букв — в письменности языка.
+ * Русский и казахский — оба на кириллице, их различают казахские буквы (ә ғ қ ң ө ұ ү һ і).
+ * Русский — только если букв, которых нет в русском, не больше порога: украинский (і) при целевом
+ * русском тоже переводится.
  * Для языков на латинице так не определить — возвращает false.
  */
 export function isAlreadyInLanguage(text: string, langCode: string): boolean {
   const letters = count(text, LETTERS_G);
   if (letters === 0) return false;
+  if (langCode === 'ru' || langCode === 'kk') {
+    const stats = cyrillicStats(text);
+    if (stats.cyrillic / letters <= 0.5) return false;
+    return langCode === 'kk' ? looksKazakh(stats) : stats.nonRussian / stats.cyrillic <= KAZAKH_SHARE;
+  }
   const kana = count(text, KANA_G);
   if (langCode === 'ja') {
     return kana > 0 && (kana + count(text, HAN_G)) / letters > 0.5;
@@ -150,11 +215,24 @@ export function isAlreadyInLanguage(text: string, langCode: string): boolean {
 }
 
 /**
- * Оценка числа токенов: китайский, японский, корейский — по токену на символ, остальное — длина / 4.
- * Замеры на Hy-MT3 (docs/benchmark.md): китайский ≈ 1,2 символа на токен, японский ≈ 1,0;
- * прежняя оценка «длина / 1.5» занижала размер пачки на 25–50 %.
+ * Токенов на букву кириллицы — замер на токенизаторе Hy-MT3 (ROADMAP шаг 2, docs/benchmark.md):
+ * русский текст ≈ 2 символа на токен (0,57 токена на букву), казахский ≈ 1,4 (0,84 токена на букву).
+ * Прежняя оценка «длина / 4» занижала русский в 2 раза, казахский — в 2,9.
+ */
+/** В сотых долях токена: считаем в целых, чтобы 400 × 0,55 было ровно 220, а не 220,00000000000003. */
+const CENTI_TOKENS_PER_CYRILLIC = 55;
+const CENTI_TOKENS_PER_CYRILLIC_KAZAKH = 85;
+
+/**
+ * Оценка числа токенов: китайский, японский, корейский — по токену на символ, кириллица — 0,55 токена
+ * на букву (казахский текст — 0,85), остальное — длина / 4.
+ * Замеры на Hy-MT3 (docs/benchmark.md): английский ≈ 4 символа на токен, китайский ≈ 1,2, японский ≈ 1,0;
+ * прежняя оценка «длина / 1.5» для CJK занижала размер пачки на 25–50 %.
  */
 export function estimateTokens(text: string): number {
   const cjk = count(text, CJK_G);
-  return Math.ceil(cjk + (text.length - cjk) / 4);
+  const stats = cyrillicStats(text);
+  const perCyrillic = looksKazakh(stats) ? CENTI_TOKENS_PER_CYRILLIC_KAZAKH : CENTI_TOKENS_PER_CYRILLIC;
+  const rest = text.length - cjk - stats.cyrillic;
+  return Math.ceil((100 * cjk + perCyrillic * stats.cyrillic + 25 * rest) / 100);
 }

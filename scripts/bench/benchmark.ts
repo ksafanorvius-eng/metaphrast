@@ -18,6 +18,7 @@ import {
   PartsAssembler,
   estimateTokens,
   hasLetters,
+  isAlreadyInLanguage,
   isChinese,
   makeBatches,
   normalizeLangCode,
@@ -162,13 +163,14 @@ function captureConsole(): { counts: { splits: number; markerFallbacks: number; 
 const LETTER = /\p{L}/gu;
 const CYRILLIC = /\p{Script=Cyrillic}/gu;
 const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu;
+const ARABIC = /\p{Script=Arabic}/gu;
 
 function count(text: string, re: RegExp): number {
   return text.match(re)?.length ?? 0;
 }
 
 /** Подозрительные переводы — повод посмотреть глазами, а не приговор. */
-function flagsFor(source: string, translation: string, sourceLang: string, plain: boolean): string[] {
+function flagsFor(source: string, translation: string, sourceLang: string, targetLang: string, plain: boolean): string[] {
   const flags: string[] = [];
   const src = stripMarkers(source);
   const out = stripMarkers(translation);
@@ -184,6 +186,13 @@ function flagsFor(source: string, translation: string, sourceLang: string, plain
   const [low, high] = cjkSource ? [0.8, 6] : [0.5, 2.2];
   if (!short && (ratio < low || ratio > high)) flags.push(`длина ×${ratio.toFixed(2)}`);
   if (/^(перевод|translation|译文)\s*[:：]/i.test(out) || /(примечание|note:)/i.test(out)) flags.push('пояснения');
+  // Казахский (ROADMAP шаг 2): ответ должен быть кириллицей нужного языка, а не арабской графикой
+  // (в README Hy-MT3 `kk` — арабская графика) и не русским вместо казахского.
+  const arabic = count(out, ARABIC);
+  if (arabic > 0) flags.push(`арабская графика: ${arabic}`);
+  const long = !short && letters >= 40;
+  if (long && targetLang === 'kk' && !isAlreadyInLanguage(out, 'kk')) flags.push('не похоже на казахский');
+  if (long && targetLang === 'ru' && sourceLang === 'kk' && !isAlreadyInLanguage(out, 'ru')) flags.push('не похоже на русский');
   return flags;
 }
 
@@ -364,7 +373,7 @@ async function runPage(
     const got = results.get(item.id);
     const translation = got?.text ?? '';
     const plain = got?.plain ?? false;
-    const flags = got ? flagsFor(item.text, translation, page.sourceLang, plain) : ['не переведено'];
+    const flags = got ? flagsFor(item.text, translation, page.sourceLang, ctx.targetLang, plain) : ['не переведено'];
     // Перевод целого блока (не части) должен собираться обратно в DOM.
     const seg = page.segments.get(item.id);
     if (got && !plain && seg && buildTranslation(seg, translation, page.document, true) === null) flags.push('не собирается в DOM');
