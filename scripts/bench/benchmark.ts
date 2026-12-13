@@ -12,6 +12,7 @@
  *   npm run bench -- --model hy-mt3-7b --pages fiction-en --style normal,literary
  *   npm run bench -- --model hy-mt3-7b --pages fiction-en,fiction-ja --terms --names-dir scripts/bench
  *   npm run bench -- --model hy-mt3-7b --pages fiction-en --subs manual,asr --batch 900 --concurrency 2
+ *   npm run bench -- --model hy-mt3-7b --pages fiction-en,long-en --assistant --concurrency 2
  *
  * Результаты: bench-out/<метка>.json (всё) и bench-out/<метка>.md (сводка и переводы).
  */
@@ -46,6 +47,7 @@ import {
   type TranslateContext,
 } from '@lm-translate/core';
 import { collectBlocks, wrapRun } from '../../src/content/collector';
+import { runAssistantBench } from './assistant-bench';
 import { buildTranslation, segment } from '../../src/content/segmenter';
 
 const DEFAULT_PAGES = ['docs', 'comments', 'table', 'hard-cases', 'zh-news', 'ja-news'];
@@ -84,6 +86,8 @@ const { values: argv } = parseArgs({
      * asr — слова без знаков препинания и заглавных, как автоматические субтитры.
      */
     subs: { type: 'string', default: '' },
+    /** Вместо перевода — задачи помощника (ROADMAP шаг 6): пересказ, вопросы, «кто это?» и т. п. */
+    assistant: { type: 'boolean', default: false },
   },
 });
 
@@ -622,6 +626,31 @@ async function main(): Promise<void> {
           for (const name of pages) {
             for (const kind of list(argv.subs)) console.log(await runSubs(model, name, kind, batchTokens, concurrency, label));
           }
+        }
+      }
+    }
+    return;
+  }
+
+  if (argv.assistant) {
+    for (const model of argv.model!) {
+      await warmUp(model);
+      const profile = resolveProfile(model, argv.profile);
+      for (const concurrency of concurrencies) {
+        for (const name of pages) {
+          const page = await preparePage(name, 1_000_000, argv.target);
+          const paragraphs = page.items.map((i) => stripMarkers(i.text).replace(/\s+/g, ' ').trim()).filter(Boolean);
+          const { summary, markdown } = await runAssistantBench(
+            argv.server,
+            model,
+            profile,
+            { name, title: page.document.title, sourceLang: page.sourceLang, paragraphs },
+            argv.target,
+            concurrency,
+          );
+          console.log(summary);
+          await mkdir(argv.out, { recursive: true });
+          await writeFile(`${argv.out}/${label}-assistant-${name}.md`, `${markdown}\n`);
         }
       }
     }

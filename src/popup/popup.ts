@@ -82,6 +82,7 @@ const STALE_WORKER =
 let connectionError: string | null = null;
 let translationError: string | null = null;
 let tabId: number | null = null;
+let windowId: number | null = null;
 
 function renderError(): void {
   const text = connectionError ?? translationError;
@@ -296,6 +297,7 @@ async function init(): Promise<void> {
 
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   tabId = tab?.id ?? null;
+  windowId = tab?.windowId ?? null;
   if (tabId === null) translateButton.disabled = true;
 
   youtubeVideo = /^https:\/\/(www\.|m\.)?youtube\.com\/(watch|shorts\/)/.test(tab?.url ?? '');
@@ -338,5 +340,13 @@ subsButton.addEventListener('click', () => void toggleSubtitles());
 subsSmaller.addEventListener('click', () => changeSubtitleScale(-1));
 subsLarger.addEventListener('click', () => changeSubtitleScale(1));
 $('open-options').addEventListener('click', () => void chrome.runtime.openOptionsPage());
+// Панель открывается прямо в обработчике клика: Chrome разрешает это только в ответ на действие пользователя.
+$('assistant').addEventListener('click', () => {
+  if (windowId === null) return;
+  chrome.sidePanel.open({ windowId }).then(
+    () => window.close(),
+    (err: unknown) => console.warn('[lm-translate] Панель не открылась:', err),
+  );
+});
 
 void init();

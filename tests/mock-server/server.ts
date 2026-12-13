@@ -9,6 +9,7 @@
  * - GET  /fixtures/<файл>      → тестовые страницы из tests/fixtures
  * - GET  /api/timedtext?v=…    → дорожка субтитров tests/fixtures/youtube/<v>.<lang>.json или <v>.json, как у YouTube:
  *                                без параметра pot — пустой ответ
+ * - промпт помощника (ROADMAP шаг 6)  → задание и края полученного текста вместо перевода
  *
  * Каждый запрос к модели записывается в `requests`: когда начался, чем закончился, оборвал ли его клиент.
  * Запуск вручную: `node tests/mock-server/server.ts [порт]` (Node 23.6+ понимает TypeScript без сборки).
@@ -93,12 +94,32 @@ function fakeTerms(text: string): string {
   return JSON.stringify({ terms });
 }
 
+/**
+ * Задача помощника (ROADMAP шаг 6) — узнаётся по системному промпту. input — текст, который получила
+ * модель; ответ — задание и края текста (чтобы тесты видели, что ушло модели), с разметкой для показа.
+ */
+function assistantAnswer(user: string): { input: string; output: string } | null {
+  const match = /\[Text\]\n([\s\S]*?)\n\n\[Task\]\n([\s\S]*?)\nWrite the answer in/.exec(user);
+  if (!match) return null;
+  const [, text, task] = match as unknown as [string, string, string];
+  if (task.startsWith('This is part')) return { input: text, output: `Пересказ части: ${text.slice(0, 30)}` };
+  const firstLine = task.split('\n').find((l) => l.startsWith('Question:')) ?? task.split('\n')[0]!;
+  return {
+    input: text,
+    output: `**Ответ помощника.** ${firstLine}\n\n- Начало текста: ${text.slice(0, 40)}\n- Конец текста: ${text.slice(-40)}`,
+  };
+}
+
 /** Ответ модели на запрос: Hy-MT3 (текст после инструкции, части через %%) или JSON-режим. */
 function answer(body: ChatBody, config: MockConfig): { input: string; output: string; prompt: string } {
   const messages = body.messages ?? [];
   const user = messages[messages.length - 1]?.content ?? '';
   const prompt = messages.map((m) => m.content).join('\n');
   const terms = termsOf(prompt);
+  if (messages[0]?.content.startsWith('You are a reading assistant')) {
+    const assistant = assistantAnswer(user);
+    if (assistant) return { ...assistant, prompt };
+  }
   if (body.response_format?.json_schema?.name === 'terms') {
     const input = termsSource(user);
     return { input, output: fakeTerms(input), prompt };

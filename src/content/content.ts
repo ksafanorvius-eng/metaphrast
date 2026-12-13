@@ -45,11 +45,13 @@ import { YoutubeSubtitles, type SubtitleDeps, type SubtitleOptions } from '../yo
 import { DomWatcher, ViewportWatcher, analyzeMutations, isNearViewport, type VisibilityChange } from './observers';
 import { ID_ATTR, Renderer } from './renderer';
 import { SelectionCard } from './selection-card';
+import { pageBlocks, readCount, selectionFocus, visibleIndices } from './page-context';
 import { segment } from './segmenter';
 import {
   PORT_NAME,
   type ContentCommand,
   type ContentToWorker,
+  type PageContext,
   type PageText,
   type Priority,
   type SetupMessage,
@@ -1035,6 +1037,37 @@ function main(): void {
     return { url: location.href, sourceLang: pageLang, paragraphs };
   }
 
+  // ---------- Текст для помощника (ROADMAP шаг 6) ----------
+
+  async function collectContext(mode: 'page' | 'before-viewport' | 'selection'): Promise<PageContext> {
+    const registered = order.all().flatMap((id) => {
+      const el = renderer.getElement(id);
+      const source = renderer.getSegment(id)?.text;
+      return el && source ? [{ el, source }] : [];
+    });
+    let blocks = pageBlocks(document.body, registered);
+    const height = window.innerHeight;
+    let selection: PageContext['selection'];
+    const range = window.getSelection()?.rangeCount ? window.getSelection()!.getRangeAt(0) : null;
+    if (mode === 'selection' && range && !range.collapsed) {
+      const found = selectionFocus(blocks, range);
+      const text = window.getSelection()!.toString().replace(/\s+/g, ' ').trim();
+      if (text) selection = { text, focus: found?.focus ?? -1, offset: found?.offset ?? 0 };
+    }
+    if (mode === 'before-viewport') blocks = blocks.slice(0, readCount(blocks, height));
+    const paragraphs = blocks.map((b) => b.text);
+    const pageLang =
+      sourceLang ?? (await detectPageLanguage(paragraphs.slice(0, 50).join('\n')).catch(() => UNKNOWN_LANG));
+    return {
+      url: location.href,
+      title: document.title,
+      sourceLang: pageLang,
+      paragraphs,
+      visible: visibleIndices(blocks, height),
+      ...(selection ? { selection } : {}),
+    };
+  }
+
   function showOriginal(): void {
     active = false;
     dom.quiet(() => renderer.showOriginal());
@@ -1110,6 +1143,12 @@ function main(): void {
           );
         return true;
       }
+      case 'lmt-collect-context':
+        collectContext(command.mode).then(sendResponse, (err: unknown) => {
+          console.error(LOG, err);
+          sendResponse({ url: location.href, title: document.title, sourceLang: UNKNOWN_LANG, paragraphs: [], visible: [] } satisfies PageContext);
+        });
+        return true;
       case 'lmt-collect-text':
         collectText(command.targetLang).then(sendResponse, (err: unknown) => {
           console.error(LOG, err);

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Помощник — LM Translate</title>
+  <style>
+    :root { color-scheme: light dark; --muted: #59636e; --border: #d0d7de; --bg-soft: #f6f8fa; --accent: #1f6feb; --error: #cf222e; --error-bg: #ffebe9; }
+    @media (prefers-color-scheme: dark) {
+      :root { --muted: #9198a1; --border: #30363d; --bg-soft: #161b22; --error: #ff7b72; --error-bg: #3a1d1f; }
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body { margin: 0; font: 14px/1.5 system-ui, sans-serif; display: flex; flex-direction: column; }
+    header { padding: 10px 12px 6px; border-bottom: 1px solid var(--border); }
+    #title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .muted { color: var(--muted); font-size: 12px; }
+    .tools { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+    button, select, textarea { font: inherit; }
+    button { padding: 5px 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg-soft); color: inherit; cursor: pointer; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button:disabled { opacity: 0.6; cursor: default; }
+    select { padding: 4px; border-radius: 6px; border: 1px solid var(--border); background: transparent; color: inherit; }
+    #history { flex: 1; overflow-y: auto; padding: 8px 12px; }
+    #empty { padding: 4px 0; }
+    #empty ul { padding-left: 18px; margin: 6px 0; }
+    .entry { margin-bottom: 14px; }
+    .entry .q { font-weight: 600; margin-bottom: 4px; overflow-wrap: anywhere; }
+    .entry .q .fragment { font-weight: normal; font-style: italic; }
+    .entry .a { overflow-wrap: anywhere; }
+    .entry .a p { margin: 0 0 8px; }
+    .entry .a ul, .entry .a ol { margin: 0 0 8px; padding-left: 20px; }
+    .entry .stage { color: var(--muted); font-size: 12px; }
+    .entry .error { color: var(--error); background: var(--error-bg); border-radius: 6px; padding: 6px 8px; }
+    .entry .meta { color: var(--muted); font-size: 11px; }
+    form { display: flex; gap: 6px; padding: 8px 12px; border-top: 1px solid var(--border); }
+    textarea { flex: 1; resize: vertical; min-height: 38px; max-height: 160px; padding: 6px; border-radius: 6px; border: 1px solid var(--border); background: transparent; color: inherit; }
+    .footer { display: flex; gap: 6px; justify-content: flex-end; padding: 0 12px 10px; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <header>
+    <div id="title">Помощник</div>
+    <div id="status" class="muted"></div>
+  </header>
+  <div class="tools">
+    <button id="summary" type="button">Пересказать страницу</button>
+    <button id="recap" type="button" title="Кратко о прочитанном — до нижнего края экрана">Что тут произошло?</button>
+    <select id="length" aria-label="Длина ответа">
+      <option value="short">Коротко</option>
+      <option value="detailed">Подробно</option>
+    </select>
+  </div>
+  <main id="history">
+    <div id="empty" class="muted">
+      Помощник отвечает по тексту открытой страницы:
+      <ul>
+        <li>«Пересказать страницу» — коротко о главном;</li>
+        <li>«Что тут произошло?» — о прочитанном до текущего места;</li>
+        <li>вопрос по тексту — в поле внизу;</li>
+        <li>выделите текст и выберите в контекстном меню «Объяснить» или «Кто это / что это?».</li>
+      </ul>
+      Ответ — на языке перевода из настроек. Модель может ошибаться: важное проверяйте по тексту.
+    </div>
+  </main>
+  <form id="ask-form">
+    <textarea id="question" rows="2" placeholder="Вопрос по тексту… (Enter — спросить, Shift+Enter — новая строка)"></textarea>
+    <button id="ask" class="primary" type="submit">Спросить</button>
+  </form>
+  <div class="footer">
+    <button id="stop" type="button" hidden>Стоп</button>
+    <button id="clear" type="button">Очистить</button>
+  </div>
+  <script type="module" src="sidepanel.js"></script>
+</body>
+</html>

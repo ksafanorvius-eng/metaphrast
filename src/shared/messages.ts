@@ -1,5 +1,5 @@
+import type { AnswerLength, AssistantTask, BatchItem } from '@lm-translate/core';
 import type { DisplayMode } from './settings';
-import type { BatchItem } from '@lm-translate/core';
 import type { ConnectionStatus, TranslationProgress } from './types';
 
 // ---------- popup/options → service worker (chrome.runtime.sendMessage) ----------
@@ -266,7 +266,29 @@ export interface PageText {
   paragraphs: string[];
 }
 
+/**
+ * Текст страницы для помощника (ROADMAP шаг 6): page — вся страница; before-viewport — до нижнего края
+ * экрана («что тут произошло?»); selection — вся страница и место выделения. Ответ — PageContext.
+ */
+export interface ContentCollectContextMessage {
+  type: 'lmt-collect-context';
+  mode: 'page' | 'before-viewport' | 'selection';
+}
+
+export interface PageContext {
+  url: string;
+  title: string;
+  sourceLang: string;
+  /** Исходные тексты абзацев по порядку документа (без меток). */
+  paragraphs: string[];
+  /** Номера абзацев, видимых на экране. */
+  visible: number[];
+  /** Выделение: текст, номер абзаца и сколько знаков этого абзаца до конца выделения. */
+  selection?: { text: string; focus: number; offset: number };
+}
+
 export type ContentCommand =
+  | ContentCollectContextMessage
   | ContentStartMessage
   | ContentShowOriginalMessage
   | ContentGetProgressMessage
@@ -381,6 +403,80 @@ export interface HookInjectedMessage {
   type: 'hook-injected';
   requestId: number;
   error: string | null;
+}
+
+// ---------- порт боковой панели ↔ service worker (ROADMAP шаг 6) ----------
+
+export const PANEL_PORT_NAME = 'lmt-panel';
+
+/**
+ * Задача помощнику. context — текст, собранный заранее (пункт контекстного меню: выделение снимается
+ * сразу, пока оно есть); без него service worker собирает текст вкладки сам.
+ */
+export interface PanelAskMessage {
+  type: 'panel-ask';
+  requestId: string;
+  tabId: number;
+  task: AssistantTask;
+  question?: string;
+  fragment?: string;
+  length?: AnswerLength;
+  context?: PageContext;
+}
+
+/** Прервать задачу (или все задачи панели, если requestId нет). */
+export interface PanelStopMessage {
+  type: 'panel-stop';
+  requestId?: string;
+}
+
+export type PanelToWorker = PanelAskMessage | PanelStopMessage;
+
+/** Что сейчас делается: «Читаю текст по частям: 2 из 5». */
+export interface PanelStageMessage {
+  type: 'panel-stage';
+  requestId: string;
+  stage: string;
+}
+
+/** Ответ по мере генерации (весь текст на этот момент). */
+export interface PanelTextMessage {
+  type: 'panel-text';
+  requestId: string;
+  text: string;
+}
+
+/** Задача закончена: ответ или ошибка; noAccess — нет доступа к странице (нужен Alt+Q или значок). */
+export interface PanelDoneMessage {
+  type: 'panel-done';
+  requestId: string;
+  text: string;
+  error: string | null;
+  noAccess?: boolean;
+  model: string | null;
+  /** Заголовок страницы, по которой отвечали. */
+  title?: string;
+}
+
+export type WorkerToPanel = PanelStageMessage | PanelTextMessage | PanelDoneMessage;
+
+/** Задача из контекстного меню ждёт открытия панели (chrome.storage.session, ключ PANEL_PENDING_KEY). */
+export interface PanelPending {
+  tabId: number;
+  task: AssistantTask;
+  fragment: string;
+  context: PageContext | null;
+  error: string | null;
+  at: number;
+}
+
+export const PANEL_PENDING_KEY = 'panel-pending';
+
+/** История вопросов и ответов вкладки в chrome.storage.session: ключ — префикс и номер вкладки. */
+export const PANEL_HISTORY_PREFIX = 'assistant:';
+
+export function panelHistoryKey(tabId: number): string {
+  return `${PANEL_HISTORY_PREFIX}${tabId}`;
 }
 
 export type WorkerToContent =

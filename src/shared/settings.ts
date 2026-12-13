@@ -1,4 +1,4 @@
-import { isStyleId, type ProfileId, type StyleId } from '@lm-translate/core';
+import { isStyleId, type AnswerLength, type ProfileId, type StyleId } from '@lm-translate/core';
 
 /** Настройки пользователя в chrome.storage.sync. */
 export interface Settings {
@@ -44,6 +44,10 @@ export interface Settings {
   subtitleScale: number;
   /** Масштаб карточки перевода выделенного текста, % (CARD_SCALE). */
   cardScale: number;
+  /** Модель помощника в боковой панели (ROADMAP шаг 6); пусто — та же, что для перевода. */
+  assistantModel: string;
+  /** Длина ответа помощника. */
+  assistantLength: AnswerLength;
 }
 
 /** Клавиша-модификатор для наведения — значения KeyboardEvent.key. */
@@ -85,7 +89,14 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   youtubeShowOriginal: true,
   subtitleScale: 100,
   cardScale: 100,
+  // Пусто: Hy-MT3-7B справляется с пересказом и вопросами, а вторая модель в 16 ГБ — переключение (шаг 6).
+  assistantModel: '',
+  assistantLength: 'short',
 };
+
+export function isAnswerLength(value: unknown): value is AnswerLength {
+  return value === 'short' || value === 'detailed';
+}
 
 // ---------- Масштаб текста ----------
 

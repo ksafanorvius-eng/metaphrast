@@ -11,6 +11,7 @@ const staticFiles = [
   ['manifest.json', 'manifest.json'],
   ['src/popup/popup.html', 'popup.html'],
   ['src/options/options.html', 'options.html'],
+  ['src/sidepanel/sidepanel.html', 'sidepanel.html'],
   ['src/content/styles.css', 'content.css'],
 ];
 
@@ -43,6 +44,7 @@ const esmBuild = {
     background: 'src/background/service-worker.ts',
     popup: 'src/popup/popup.ts',
     options: 'src/options/options.ts',
+    sidepanel: 'src/sidepanel/sidepanel.ts',
   },
   format: 'esm',
 };

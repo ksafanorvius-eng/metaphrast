@@ -3,6 +3,7 @@
  * (LM Studio, Ollama, llama.cpp), профили моделей и промпты, пачки, метки и проверка ответа,
  * глоссарий, кэш, очередь. Работает в service worker, content script и Node 18+.
  */
+export * from './assistant';
 export * from './batcher';
 export * from './cache';
 export * from './context';

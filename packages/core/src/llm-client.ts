@@ -312,7 +312,7 @@ export function stripThink(text: string): string {
 }
 
 /** Текст ответа, который уже можно показывать во время стриминга: незакрытые рассуждения скрываются. */
-function visibleSoFar(text: string): string {
+export function visibleSoFar(text: string): string {
   const lower = text.toLowerCase();
   if (lower.lastIndexOf('<think>') > lower.lastIndexOf('</think>')) return '';
   return stripThink(text);

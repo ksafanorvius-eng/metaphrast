@@ -161,6 +161,25 @@
     <div id="youtube-warning" class="result fail" hidden></div>
   </div>
 
+  <h2>Помощник</h2>
+
+  <div class="field">
+    <label for="assistant-model">Модель помощника</label>
+    <select id="assistant-model"></select>
+    <div class="hint">Боковая панель: пересказ страницы, вопросы по тексту, «Объяснить» и «Кто это?» в контекстном меню,
+      открывается кнопкой «Помощник» в окне расширения или <kbd>Alt+Q</kbd>. Hy-MT3-7B справляется и с этим, поэтому
+      по умолчанию — та же модель, что для перевода. Другую модель LM Studio загрузит при первом вопросе (если
+      в LM Studio включена загрузка по запросу), и это займёт время: в 16 ГБ видеопамяти две модели сразу не помещаются.</div>
+  </div>
+
+  <div class="field">
+    <label for="assistant-length">Длина ответа</label>
+    <select id="assistant-length" style="width: auto">
+      <option value="short">Коротко</option>
+      <option value="detailed">Подробно</option>
+    </select>
+  </div>
+
   <h2>Автоперевод</h2>
 
   <div class="field">

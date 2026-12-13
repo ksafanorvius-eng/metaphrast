@@ -21,11 +21,13 @@ import {
   type WorkItem,
 } from '@lm-translate/core';
 import { BUILD_ID } from '../shared/build';
+import { attachPanelPort, preparePending, type AssistantDeps } from './assistant';
 import { getGlossaryDraft, glossaryForSite, saveGlossaryDraft } from '../shared/glossary-storage';
 import { CONTENT_SCRIPT_ID, YOUTUBE_HOOK_ID, YOUTUBE_MATCHES, plannedScripts } from '../shared/registrations';
 import {
   PORT_NAME,
   isFromExtensionPage,
+  panelHistoryKey,
   type CacheInfoMessage,
   type ContentCommand,
   type HoverStateMessage,
@@ -511,6 +513,7 @@ async function findTerms(tabId: number): Promise<TermsStatusMessage> {
 chrome.tabs.onRemoved.addListener((tabId) => {
   cancelTerms(tabId);
   termsJobs.delete(tabId);
+  void chrome.storage.session.remove(panelHistoryKey(tabId));
 });
 
 // ---------- Кэш ----------
@@ -768,16 +771,42 @@ chrome.runtime.onConnect.addListener((port) => {
   });
 });
 
+// ---------- Боковая панель-помощник (ROADMAP шаг 6) ----------
+
+const assistantDeps: AssistantDeps = {
+  queue,
+  ensureInjected,
+  backend: (settings) => resolveBackend(settings, true),
+  errorText,
+};
+
+chrome.runtime.onConnect.addListener((port) => attachPanelPort(port, assistantDeps));
+
+/** Открыть панель: вызывать сразу в обработчике действия пользователя, до любого await. */
+function openPanel(tab: chrome.tabs.Tab): void {
+  chrome.sidePanel.open({ windowId: tab.windowId }).catch((err: unknown) => console.warn(LOG, 'Панель не открылась:', err));
+}
+
+// Новая загрузка страницы во вкладке — прежние вопросы и ответы к ней больше не относятся.
+// (Адрес вкладки без разрешения tabs не виден, а начало загрузки — видно.)
+chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
+  if (changeInfo.status === 'loading') void chrome.storage.session.remove(panelHistoryKey(tabId));
+});
+
 // ---------- Контекстное меню и горячая клавиша ----------
 
 const MENU_PAGE = 'lmt-translate-page';
 const MENU_SELECTION = 'lmt-translate-selection';
+const MENU_EXPLAIN = 'lmt-assistant-explain';
+const MENU_WHO = 'lmt-assistant-who';
 
 chrome.runtime.onInstalled.addListener(() => {
   void syncRegistrations().catch(logRegistrationError);
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({ id: MENU_PAGE, title: 'Перевести страницу', contexts: ['page'] });
     chrome.contextMenus.create({ id: MENU_SELECTION, title: 'Перевести выделенное', contexts: ['selection'] });
+    chrome.contextMenus.create({ id: MENU_EXPLAIN, title: 'Объяснить (помощник)', contexts: ['selection'] });
+    chrome.contextMenus.create({ id: MENU_WHO, title: 'Кто это / что это? (помощник)', contexts: ['selection'] });
   });
 });
 
@@ -789,10 +818,20 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   };
   if (info.menuItemId === MENU_PAGE) void startTranslation(tabId).then(done);
   else if (info.menuItemId === MENU_SELECTION) void translateSelection(tabId, info.selectionText).then(done);
+  else if (info.menuItemId === MENU_EXPLAIN || info.menuItemId === MENU_WHO) {
+    openPanel(tab!);
+    void preparePending(tabId, info.menuItemId === MENU_EXPLAIN ? 'explain' : 'who', info.selectionText, assistantDeps).catch((err: unknown) =>
+      console.warn(LOG, 'Помощник:', err),
+    );
+  }
 });
 
 chrome.commands.onCommand.addListener((command, tab) => {
   if (tab?.id === undefined || tab.id < 0) return;
+  if (command === 'open-assistant') {
+    openPanel(tab);
+    return;
+  }
   const run = command === 'translate-page' ? toggleTranslation : command === 'translate-input' ? translateInput : null;
   void run?.(tab.id).then((reply) => {
     if (reply.error) console.warn(LOG, reply.error);

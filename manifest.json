@@ -3,12 +3,13 @@
   "name": "LM Translate",
   "version": "0.1.0",
   "description": "Перевод страниц через локальную модель в LM Studio",
-  "permissions": ["storage", "unlimitedStorage", "activeTab", "scripting", "contextMenus"],
+  "permissions": ["storage", "unlimitedStorage", "activeTab", "scripting", "contextMenus", "sidePanel"],
   "host_permissions": ["http://localhost/*", "http://127.0.0.1/*"],
   "optional_host_permissions": ["<all_urls>"],
   "background": { "service_worker": "background.js", "type": "module" },
   "action": { "default_popup": "popup.html" },
   "options_page": "options.html",
+  "side_panel": { "default_path": "sidepanel.html" },
   "commands": {
     "translate-page": {
       "suggested_key": { "default": "Alt+T" },
@@ -17,6 +18,10 @@
     "translate-input": {
       "suggested_key": { "default": "Alt+I" },
       "description": "Перевести текст в поле ввода"
+    },
+    "open-assistant": {
+      "suggested_key": { "default": "Alt+Q" },
+      "description": "Открыть помощника (боковая панель)"
     }
   }
 }

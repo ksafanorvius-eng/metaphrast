@@ -30,6 +30,7 @@ import {
   clampConcurrency,
   clampScale,
   getSettings,
+  isAnswerLength,
   isHoverKey,
   normalizeHost,
   normalizeServerUrl,
@@ -103,6 +104,7 @@ function renderStatus(status: ConnectionStatus): void {
   modelSelect.replaceChildren(...status.models.map((m) => option(m.id, m.id)));
   if (status.model) modelSelect.value = status.model;
   updateAutoProfileLabel();
+  renderAssistantModels(status.models.map((m) => m.id));
 }
 
 /** Показывает в пункте «Авто», какой профиль выберется для текущей модели. */
@@ -400,6 +402,16 @@ const youtubeOriginalInput = $<HTMLInputElement>('youtube-original');
 const youtubeWarning = $('youtube-warning');
 const youtubeScaleSelect = $<HTMLSelectElement>('youtube-scale');
 const cardScaleSelect = $<HTMLSelectElement>('card-scale');
+const assistantModelSelect = $<HTMLSelectElement>('assistant-model');
+const assistantLengthSelect = $<HTMLSelectElement>('assistant-length');
+/** Сохранённая модель помощника: держится в списке, даже если сервер её сейчас не показывает. */
+let savedAssistantModel = '';
+
+function renderAssistantModels(models: readonly string[]): void {
+  const ids = [...new Set([...models, ...(savedAssistantModel ? [savedAssistantModel] : [])])];
+  assistantModelSelect.replaceChildren(option('', 'Та же, что для перевода'), ...ids.map((id) => option(id, id)));
+  assistantModelSelect.value = savedAssistantModel;
+}
 
 /** После сохранения: service worker регистрирует content script; предупреждаем, если доступа ко всем сайтам нет. */
 async function syncHover(): Promise<void> {
@@ -456,6 +468,8 @@ async function save(auto: AutoFields, invalid: string[], permission: Promise<boo
     youtubeShowOriginal: youtubeOriginalInput.checked,
     subtitleScale: clampScale(Number(youtubeScaleSelect.value), SUBTITLE_SCALE),
     cardScale: clampScale(Number(cardScaleSelect.value), CARD_SCALE),
+    assistantModel: assistantModelSelect.value,
+    ...(isAnswerLength(assistantLengthSelect.value) ? { assistantLength: assistantLengthSelect.value } : {}),
   };
   await Promise.all([
     saveSettings(modelField.hidden ? { ...common, ...quality } : { ...common, ...quality, model: modelSelect.value }),
@@ -493,6 +507,7 @@ urlInput.addEventListener('keydown', (e) => {
 });
 
 modelSelect.addEventListener('change', updateAutoProfileLabel);
+assistantModelSelect.addEventListener('change', () => (savedAssistantModel = assistantModelSelect.value));
 
 async function init(): Promise<void> {
   const settings = await getSettings();
@@ -515,6 +530,9 @@ async function init(): Promise<void> {
   youtubeScaleSelect.value = String(clampScale(settings.subtitleScale, SUBTITLE_SCALE));
   cardScaleSelect.replaceChildren(...scaleOptions(CARD_SCALE).map((v) => option(String(v), `${v} %`)));
   cardScaleSelect.value = String(clampScale(settings.cardScale, CARD_SCALE));
+  savedAssistantModel = settings.assistantModel;
+  renderAssistantModels([]);
+  assistantLengthSelect.value = settings.assistantLength;
   defaultStyleSelect.replaceChildren(...STYLE_IDS.map((id) => option(id, STYLES[id].title)));
   defaultStyleSelect.value = settings.style;
   updateBatchHint();
