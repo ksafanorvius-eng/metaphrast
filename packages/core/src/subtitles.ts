@@ -101,31 +101,121 @@ function noSpaces(lang: string): boolean {
   return lang === 'ja' || isChinese(lang) || lang === 'th';
 }
 
+/** Длинное предложение режется не раньше этой длины (по запятой или паузе). */
+export const SENTENCE_MIN_CUT_CHARS = 60;
 /**
- * Предложения из реплик: склеиваются, пока текст не закончится знаком конца предложения,
- * пауза не превысит SENTENCE_MAX_GAP_MS или длина — SENTENCE_MAX_CHARS.
+ * Хвост короче не отрезается: предложение, которое закончится (знаком или паузой) не позже чем через
+ * столько знаков после SENTENCE_MAX_CHARS, остаётся целым — иначе в пачке и на экране остался бы
+ * обрывок вроде «fourteenth.» (замер доработки).
+ */
+export const SENTENCE_TAIL_CHARS = 30;
+
+/** Сокращения: точка после них не заканчивает предложение. */
+const ABBREVIATION = /^["'“‘(«]?(?:mr|mrs|ms|dr|prof|st|jr|sr|vs|e\.g|i\.e|approx)\.$/i;
+/** Инициалы и сокращения из заглавных с точками: «J.», «U.S.». */
+const INITIALS = /^["'“‘(«]?(?:\p{Lu}\.)+$/u;
+/** Знаки внутри предложения, по которым удобно резать длинное. */
+const CLAUSE_END = /(?:[,;:，、；：]|\s[—–-])["'”’»)\]」』]*$|^[—–-]$/u;
+/** Кусок языка без пробелов: до знака препинания включительно (с закрывающими кавычками). */
+const CJK_CHUNK = /[^、，。！？!?…；：]*[、，。！？!?…；：]+["'”’»)\]」』）]*|[^、，。！？!?…；：]+/gu;
+
+/**
+ * Слова реплики со своим временем: время реплики делится по доле текста. Реплика-слово (автоматические
+ * субтитры с tOffsetMs) остаётся как есть; строка ручных субтитров и кусок фразы делятся, чтобы граница
+ * предложения могла пройти и внутри реплики.
+ */
+function splitCue(cue: Cue, spaced: boolean): Cue[] {
+  const parts = spaced ? cue.text.split(' ').filter(Boolean) : (cue.text.match(CJK_CHUNK) ?? [cue.text]);
+  if (parts.length <= 1) return [cue];
+  const total = parts.reduce((sum, p) => sum + p.length, 0) + (spaced ? parts.length - 1 : 0);
+  const duration = cue.end - cue.start;
+  const words: Cue[] = [];
+  let offset = 0;
+  parts.forEach((text, i) => {
+    const start = cue.start + Math.round((duration * offset) / total);
+    offset += text.length + (spaced ? 1 : 0);
+    const end = i === parts.length - 1 ? cue.end : cue.start + Math.round((duration * Math.min(offset, total)) / total);
+    words.push({ start, end: Math.max(start, end), text });
+  });
+  return words;
+}
+
+/** Слово заканчивает предложение: знак конца, и это не сокращение. */
+function endsSentence(word: string, spaced: boolean): boolean {
+  return SENTENCE_END.test(word) && !(spaced && (ABBREVIATION.test(word) || INITIALS.test(word)));
+}
+
+/**
+ * Где резать длинное предложение (номер последнего слова первой части). Первая часть —
+ * от SENTENCE_MIN_CUT_CHARS до SENTENCE_MAX_CHARS знаков: по последней запятой, точке с запятой, двоеточию
+ * или тире; нет — по самой заметной паузе (время слова, отнесённое к его длине, заметно больше обычного);
+ * нет и её — по пределу SENTENCE_MAX_CHARS.
+ */
+function cutPoint(words: readonly Cue[], joiner: string): number {
+  const ends: number[] = [];
+  let length = 0;
+  for (const word of words) {
+    length += (ends.length ? joiner.length : 0) + word.text.length;
+    ends.push(length);
+  }
+  const candidates = words
+    .map((_, i) => i)
+    .filter((i) => i < words.length - 1 && ends[i]! >= SENTENCE_MIN_CUT_CHARS && ends[i]! <= SENTENCE_MAX_CHARS);
+  for (let k = candidates.length - 1; k >= 0; k--) {
+    const i = candidates[k]!;
+    if (CLAUSE_END.test(words[i]!.text) || (i + 1 < words.length && /^[—–]$/u.test(words[i + 1]!.text))) return i;
+  }
+  // Пауза: от начала слова до начала следующего, на знак текста.
+  const pace = (i: number) => (words[i + 1]!.start - words[i]!.start) / (words[i]!.text.length + 1);
+  const all = words.slice(0, -1).map((_, i) => pace(i)).sort((a, b) => a - b);
+  const typical = all[Math.floor(all.length / 2)] ?? 0;
+  let best = -1;
+  for (const i of candidates) if (pace(i) > typical * 1.8 && (best < 0 || pace(i) >= pace(best))) best = i;
+  if (best >= 0) return best;
+  const limit = ends.findIndex((end) => end > SENTENCE_MAX_CHARS);
+  return Math.max(0, (limit < 0 ? words.length : limit) - 1);
+}
+
+/**
+ * Предложения из реплик. Реплики делятся на слова (время — по доле текста), и предложение заканчивается
+ * на слове со знаком конца — в том числе внутри реплики — или после паузы длиннее SENTENCE_MAX_GAP_MS.
+ * Дошедшее до SENTENCE_MAX_CHARS режется (cutPoint: первая часть не длиннее предела, хвост переходит
+ * в следующее предложение) — если только оно не закончится в ближайшие SENTENCE_TAIL_CHARS знаков.
  */
 export function buildSentences(cues: readonly Cue[], lang: string): Sentence[] {
-  const joiner = noSpaces(lang) ? '' : ' ';
+  const spaced = !noSpaces(lang);
+  const joiner = spaced ? ' ' : '';
+  const all = cues.flatMap((cue) => splitCue(cue, spaced));
+  /** Предложение, дошедшее до слова i, закончится в ближайшие SENTENCE_TAIL_CHARS знаков? */
+  const endsSoon = (i: number): boolean => {
+    let extra = 0;
+    for (let j = i; j < all.length; j++) {
+      if (j > i) extra += joiner.length + all[j]!.text.length;
+      if (extra > SENTENCE_TAIL_CHARS) return false;
+      if (endsSentence(all[j]!.text, spaced)) return true;
+      const next = all[j + 1];
+      if (next && next.start - all[j]!.end > SENTENCE_MAX_GAP_MS) return true;
+    }
+    return false;
+  };
   const sentences: Sentence[] = [];
-  let current: Sentence | null = null;
-  for (const cue of cues) {
-    if (current && cue.start - current.end > SENTENCE_MAX_GAP_MS) {
-      sentences.push(current);
-      current = null;
-    }
-    if (current) {
-      current.text += joiner + cue.text;
-      current.end = Math.max(current.end, cue.end);
-    } else {
-      current = { start: cue.start, end: cue.end, text: cue.text };
-    }
-    if (SENTENCE_END.test(current.text) || current.text.length >= SENTENCE_MAX_CHARS) {
-      sentences.push(current);
-      current = null;
-    }
-  }
-  if (current) sentences.push(current);
+  let current: Cue[] = [];
+  let length = 0;
+  const flush = (count: number): void => {
+    if (count <= 0) return;
+    const words = current.slice(0, count);
+    sentences.push({ start: words[0]!.start, end: Math.max(...words.map((w) => w.end)), text: words.map((w) => w.text).join(joiner) });
+    current = current.slice(count);
+    length = current.reduce((sum, w, i) => sum + (i ? joiner.length : 0) + w.text.length, 0);
+  };
+  all.forEach((word, i) => {
+    if (current.length > 0 && word.start - Math.max(...current.map((w) => w.end)) > SENTENCE_MAX_GAP_MS) flush(current.length);
+    length += (current.length ? joiner.length : 0) + word.text.length;
+    current.push(word);
+    if (endsSentence(word.text, spaced)) flush(current.length);
+    else if (length >= SENTENCE_MAX_CHARS && !endsSoon(i)) flush(cutPoint(current, joiner) + 1);
+  });
+  flush(current.length);
   return sentences;
 }
 

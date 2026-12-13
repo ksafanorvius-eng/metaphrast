@@ -1,0 +1,31 @@
+{
+ "events": [
+  {
+   "tStartMs": 0,
+   "dDurationMs": 3000,
+   "segs": [
+    {
+     "utf8": "Welcome back to the lighthouse. Today we"
+    }
+   ]
+  },
+  {
+   "tStartMs": 3000,
+   "dDurationMs": 3000,
+   "segs": [
+    {
+     "utf8": "climb the tower and check the lamp. After"
+    }
+   ]
+  },
+  {
+   "tStartMs": 6000,
+   "dDurationMs": 2000,
+   "segs": [
+    {
+     "utf8": "that we write in the ledger."
+    }
+   ]
+  }
+ ]
+}

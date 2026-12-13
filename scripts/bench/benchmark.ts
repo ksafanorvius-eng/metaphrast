@@ -688,6 +688,18 @@ async function subtitleCues(name: string, kind: string): Promise<{ start: number
   const sentences = text.match(/[^.!?]+[.!?]+["”]?/g)?.map((x) => x.trim()) ?? [text];
   const cues: { start: number; end: number; text: string }[] = [];
   let t = 0;
+  if (kind === 'phrase') {
+    // Как дорожка-оригинал YouTube (variant=unified): куски по 8 слов со знаками препинания, границы кусков
+    // не совпадают с границами предложений, речь почти без пауз.
+    const words = sentences.join(' ').split(/\s+/).filter(Boolean);
+    for (let i = 0; i < words.length; i += 8) {
+      const part = words.slice(i, i + 8).join(' ');
+      const duration = Math.round((part.length / 15) * 1000);
+      cues.push({ start: t, end: t + duration, text: part });
+      t += duration + (/[.!?]["”]?$/.test(part) ? 400 : 80);
+    }
+    return cues;
+  }
   for (const sentence of sentences) {
     if (kind === 'asr') {
       for (const word of sentence.toLowerCase().replace(/[.,!?;:"“”]/g, '').split(/\s+/).filter(Boolean)) {
@@ -751,9 +763,11 @@ async function runSubs(model: string, name: string, kind: string, batchTokens: n
   }
   const seconds = (performance.now() - t0) / 1000;
   const lengths = sentences.map((s) => s.text.length);
+  // Предложение начинается с начала, а не с хвоста прошлого (для дорожек со знаками и заглавными).
+  const capital = sentences.filter((s) => /^["“'(«]?\p{Lu}/u.test(s.text)).length;
   const summary =
     `${model} субтитры ${name}/${kind}: предложений ${sentences.length} (средняя длина ${Math.round(lengths.reduce((a, b) => a + b, 0) / lengths.length)} зн., ` +
-    `макс. ${Math.max(...lengths)}), пачек ${batches.length}, пачка=${batchTokens}, парал.=${concurrency}: всего ${fmt(seconds)} с, ` +
+    `макс. ${Math.max(...lengths)}, с заглавной ${Math.round((capital / sentences.length) * 100)} %), пачек ${batches.length}, пачка=${batchTokens}, парал.=${concurrency}: всего ${fmt(seconds)} с, ` +
     `первая строка ${fmt(firstAt === null ? null : firstAt / 1000)} с, запросов ${requests.length}, делений ${counts.splits}, ` +
     `без перевода ${items.filter((i) => !results.get(i.id)).length}`;
   const rows = sentences.map((s, i) => `- \`${(s.start / 1000).toFixed(1)} с\` ${s.text}\n  - ${results.get(`y${i}`)?.text ?? '—'}`);

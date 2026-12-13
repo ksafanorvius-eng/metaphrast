@@ -181,3 +181,23 @@ test.describe('интерфейс YouTube на русском', () => {
     await waitFor(async () => (await subtitlesStatus(harness))?.state === 'done', 15_000, 'перевод дорожки');
   });
 });
+
+test.describe('автоматические субтитры кусками фраз (как дорожка-оригинал YouTube)', () => {
+  test.use({ fixture: 'youtube/watch.html?v=asrphrase1' });
+
+  test('строки начинаются с начала предложения, а не с хвоста прошлого', async ({ harness }) => {
+    const { page } = harness;
+    await startSubtitles(harness);
+    await waitDone(harness);
+    const seek = (s: number) => page.evaluate((t) => (window as unknown as { __seek: (s: number) => Promise<void> }).__seek(t), s);
+    await seek(1);
+    await expect(lines(page).original).toHaveText('Welcome back to the lighthouse.');
+    await expect(lines(page).translation).toHaveText('[RU] Welcome back to the lighthouse.');
+    await seek(4);
+    await expect(lines(page).original).toHaveText('Today we climb the tower and check the lamp.');
+    await seek(7);
+    await expect(lines(page).original).toHaveText('After that we write in the ledger.');
+    expect((await subtitlesStatus(harness))?.total).toBe(3);
+  });
+});
+
