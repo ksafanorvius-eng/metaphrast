@@ -120,10 +120,15 @@ test('«Стоп» после перезапуска service worker', async ({ h
   await cdp.send('ServiceWorker.stopAllWorkers');
   await waitFor(() => server.requests.length >= 2 && server.active().length > 0, 10_000, 'запрос после перезапуска');
 
-  const stoppedAt = Date.now();
+  const stopSent = Date.now();
   await send({ type: 'stop', tabId });
+  const stopDone = Date.now();
   await sleep(2000);
-  expect(server.requests.filter((r) => r.startedAt > stoppedAt)).toEqual([]);
+  // Как в тесте «на быстрой генерации»: пачку, которую service worker отправил до того, как получил «Стоп»,
+  // сервер может записать чуть позже stopSent (startedAt ставится после чтения тела) — она должна быть
+  // оборвана. После ответа на «Стоп» новых запросов быть не должно вовсе.
+  expect(server.requests.filter((r) => r.startedAt > stopSent && !r.aborted), 'не оборван после «Стоп»').toEqual([]);
+  expect(server.requests.filter((r) => r.startedAt > stopDone), 'новый запрос после «Стоп»').toEqual([]);
   expect(server.active()).toEqual([]);
   expect((await progress())?.pending).toBe(0);
 });
