@@ -29,4 +29,19 @@ export interface TranslationProgress {
   elapsedMs: number | null;
   /** Последний перевод прерван кнопкой «Стоп». */
   stopped: boolean;
+  /** Перевод субтитров YouTube (ROADMAP шаг 5). */
+  subtitles?: SubtitleStatus;
+}
+
+export type SubtitleState = 'idle' | 'waiting' | 'translating' | 'done' | 'error';
+
+export interface SubtitleStatus {
+  /** На странице есть плеер YouTube. */
+  available: boolean;
+  state: SubtitleState;
+  videoId: string | null;
+  /** Предложений в дорожке и сколько из них переведено. */
+  total: number;
+  done: number;
+  error: string | null;
 }

@@ -22,3 +22,8 @@ span.lmt-translation {
 li.lmt-translation {
   display: block;
 }
+
+/* ROADMAP шаг 5: свои субтитры YouTube скрыты, пока показан перевод субтитров (две строки расширения). */
+.lmt-yt-hide-captions .ytp-caption-window-container {
+  display: none !important;
+}

@@ -1,0 +1,130 @@
+{
+"events": [
+{
+"tStartMs": 0,
+"dDurationMs": 14000,
+"segs": []
+},
+{
+"tStartMs": 0,
+"dDurationMs": 3500,
+"segs": [
+{
+"utf8": "the"
+},
+{
+"utf8": " ship",
+"tOffsetMs": 350
+},
+{
+"utf8": " came",
+"tOffsetMs": 700
+},
+{
+"utf8": " back",
+"tOffsetMs": 1050
+},
+{
+"utf8": " late",
+"tOffsetMs": 1400
+},
+{
+"utf8": " that",
+"tOffsetMs": 1750
+},
+{
+"utf8": " night",
+"tOffsetMs": 2100
+}
+]
+},
+{
+"tStartMs": 3000,
+"dDurationMs": 500,
+"aAppend": 1,
+"segs": [
+{
+"utf8": "\n"
+}
+]
+},
+{
+"tStartMs": 5000,
+"dDurationMs": 3500,
+"segs": [
+{
+"utf8": "nobody"
+},
+{
+"utf8": " was",
+"tOffsetMs": 350
+},
+{
+"utf8": " waiting",
+"tOffsetMs": 700
+},
+{
+"utf8": " at",
+"tOffsetMs": 1050
+},
+{
+"utf8": " the",
+"tOffsetMs": 1400
+},
+{
+"utf8": " pier",
+"tOffsetMs": 1750
+}
+]
+},
+{
+"tStartMs": 8000,
+"dDurationMs": 500,
+"aAppend": 1,
+"segs": [
+{
+"utf8": "\n"
+}
+]
+},
+{
+"tStartMs": 10000,
+"dDurationMs": 3500,
+"segs": [
+{
+"utf8": "only"
+},
+{
+"utf8": " the",
+"tOffsetMs": 350
+},
+{
+"utf8": " keeper",
+"tOffsetMs": 700
+},
+{
+"utf8": " saw",
+"tOffsetMs": 1050
+},
+{
+"utf8": " her",
+"tOffsetMs": 1400
+},
+{
+"utf8": " lights",
+"tOffsetMs": 1750
+}
+]
+},
+{
+"tStartMs": 13000,
+"dDurationMs": 500,
+"aAppend": 1,
+"segs": [
+{
+"utf8": "\n"
+}
+]
+}
+]
+}

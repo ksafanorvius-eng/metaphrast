@@ -3,6 +3,7 @@ import {
   LlmError,
   TaskQueue,
   TranslationCache,
+  cacheKey,
   cleanGlossary,
   effectiveBatchTokens,
   extractTerms,
@@ -10,6 +11,7 @@ import {
   lookupCached,
   normalizeLangCode,
   resolveProfile,
+  termsSignature,
   termsSourceText,
   translateAndStore,
   type GlossaryEntry,
@@ -20,6 +22,7 @@ import {
 } from '@lm-translate/core';
 import { BUILD_ID } from '../shared/build';
 import { getGlossaryDraft, glossaryForSite, saveGlossaryDraft } from '../shared/glossary-storage';
+import { CONTENT_SCRIPT_ID, YOUTUBE_HOOK_ID, YOUTUBE_MATCHES, plannedScripts } from '../shared/registrations';
 import {
   PORT_NAME,
   isFromExtensionPage,
@@ -213,51 +216,137 @@ async function translateInput(tabId: number): Promise<ProgressMessage> {
   }
 }
 
-// ---------- Перевод при наведении: content script на всех страницах ----------
-
-const HOVER_SCRIPT_ID = 'lmt-content';
-/** Без доступа ко всем сайтам — только то, что разрешено в manifest (host_permissions). */
-const LOCAL_MATCHES = ['http://localhost/*', 'http://127.0.0.1/*'];
-const ALL_MATCHES = ['http://*/*', 'https://*/*'];
+// ---------- Скрипты на страницах заранее: наведение (шаг 4) и субтитры YouTube (шаг 5) ----------
 
 /** Регистрации идут по очереди: иначе две подряд попытались бы зарегистрировать один id. */
-let hoverSync: Promise<HoverStateMessage> = Promise.resolve({ type: 'hover-state', registered: false, allSites: false });
+let registrationSync: Promise<HoverStateMessage> = Promise.resolve({
+  type: 'hover-state',
+  registered: false,
+  allSites: false,
+  youtubeRegistered: false,
+  youtubeAccess: false,
+});
 
 /**
- * Приводит регистрацию content script в соответствие с настройкой «Перевод при наведении»:
- * включено — скрипт загружается на всех страницах, к которым есть доступ; выключено — регистрации нет.
+ * Приводит зарегистрированные скрипты к плану (shared/registrations.ts) по настройкам
+ * «Перевод при наведении» и «Субтитры YouTube на всех видео» и по выданному доступу.
  */
-function syncHover(): Promise<HoverStateMessage> {
-  hoverSync = hoverSync.catch(() => undefined).then(async () => {
-    const { hoverEnabled } = await getSettings();
-    const allSites = await chrome.permissions.contains({ origins: ['<all_urls>'] });
-    const [existing] = await chrome.scripting.getRegisteredContentScripts({ ids: [HOVER_SCRIPT_ID] });
-    if (!hoverEnabled) {
-      if (existing) await chrome.scripting.unregisterContentScripts({ ids: [HOVER_SCRIPT_ID] });
-      return { type: 'hover-state', registered: false, allSites } as const;
-    }
-    const script = {
-      id: HOVER_SCRIPT_ID,
-      matches: allSites ? ALL_MATCHES : LOCAL_MATCHES,
-      js: ['content.js'],
-      css: ['content.css'],
-      runAt: 'document_idle' as const,
-      persistAcrossSessions: true,
-    };
-    if (existing) await chrome.scripting.updateContentScripts([script]);
-    else await chrome.scripting.registerContentScripts([script]);
-    return { type: 'hover-state', registered: true, allSites } as const;
+function syncRegistrations(): Promise<HoverStateMessage> {
+  registrationSync = registrationSync.catch(() => undefined).then(async () => {
+    const settings = await getSettings();
+    const [allSites, youtube] = await Promise.all([
+      chrome.permissions.contains({ origins: ['<all_urls>'] }),
+      chrome.permissions.contains({ origins: YOUTUBE_MATCHES }),
+    ]);
+    const planned = plannedScripts(settings, { allSites, youtube });
+    const ours = [CONTENT_SCRIPT_ID, YOUTUBE_HOOK_ID];
+    const existing = new Set((await chrome.scripting.getRegisteredContentScripts({ ids: ours })).map((s) => s.id));
+    const stale = ours.filter((id) => existing.has(id) && !planned.some((p) => p.id === id));
+    if (stale.length > 0) await chrome.scripting.unregisterContentScripts({ ids: stale });
+    const update = planned.filter((p) => existing.has(p.id));
+    const register = planned.filter((p) => !existing.has(p.id));
+    if (update.length > 0) await chrome.scripting.updateContentScripts(update);
+    if (register.length > 0) await chrome.scripting.registerContentScripts(register);
+    return {
+      type: 'hover-state',
+      registered: settings.hoverEnabled && planned.some((p) => p.id === CONTENT_SCRIPT_ID),
+      allSites,
+      youtubeRegistered: planned.some((p) => p.id === YOUTUBE_HOOK_ID),
+      youtubeAccess: youtube || allSites,
+    } as const;
   });
-  return hoverSync;
+  return registrationSync;
 }
 
-const logHoverError = (err: unknown): void => console.warn(LOG, 'Регистрация content script:', err);
-chrome.runtime.onStartup.addListener(() => void syncHover().catch(logHoverError));
-chrome.permissions.onAdded.addListener(() => void syncHover().catch(logHoverError));
-chrome.permissions.onRemoved.addListener(() => void syncHover().catch(logHoverError));
+const logRegistrationError = (err: unknown): void => console.warn(LOG, 'Регистрация скриптов:', err);
+chrome.runtime.onStartup.addListener(() => void syncRegistrations().catch(logRegistrationError));
+chrome.permissions.onAdded.addListener(() => void syncRegistrations().catch(logRegistrationError));
+chrome.permissions.onRemoved.addListener(() => void syncRegistrations().catch(logRegistrationError));
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'sync' && 'hoverEnabled' in changes) void syncHover().catch(logHoverError);
+  if (area === 'sync' && ('hoverEnabled' in changes || 'youtubeAuto' in changes)) {
+    void syncRegistrations().catch(logRegistrationError);
+  }
 });
+
+// ---------- Субтитры YouTube (ROADMAP шаг 5) ----------
+
+/** Включить или убрать перевод субтитров во вкладке (кнопка в popup). */
+async function subtitles(tabId: number, action: 'start' | 'stop'): Promise<ProgressMessage> {
+  if (action === 'stop') return forwardToTab(tabId, { type: 'lmt-subtitles', action, targetLang: '', maxBatchTokens: 0, useContext: false, showOriginal: true });
+  let setup: Awaited<ReturnType<typeof translationSetup>>;
+  try {
+    setup = await translationSetup();
+  } catch (err) {
+    return progressReply(null, errorText(err));
+  }
+  const injectError = await ensureInjected(tabId);
+  if (injectError) return progressReply(null, injectError);
+  stoppedTabs.delete(tabId);
+  try {
+    const progress = await sendToTab(tabId, {
+      type: 'lmt-subtitles',
+      action,
+      targetLang: setup.settings.targetLang,
+      maxBatchTokens: setup.maxBatchTokens,
+      useContext: setup.settings.useContext,
+      showOriginal: setup.settings.youtubeShowOriginal,
+    });
+    return progressReply(progress);
+  } catch (err) {
+    console.error(LOG, err);
+    return progressReply(null, `Страница не ответила: ${String(err)}`);
+  }
+}
+
+/** Перехват субтитров — в контекст страницы (MAIN world): только там виден fetch плеера. */
+async function injectHook(port: chrome.runtime.Port, requestId: number): Promise<void> {
+  const tabId = port.sender?.tab?.id;
+  let error: string | null = null;
+  if (tabId === undefined) error = 'Неизвестная вкладка.';
+  else {
+    try {
+      await chrome.scripting.executeScript({ target: { tabId, frameIds: [port.sender?.frameId ?? 0] }, files: ['youtube-hook.js'], world: 'MAIN' });
+    } catch (err) {
+      error = String(err);
+    }
+  }
+  post(port, { type: 'hook-injected', requestId, error });
+}
+
+/**
+ * Ключ перевода дорожки целиком: подпись дорожки (видео, язык, текст) + модель, профиль, язык перевода,
+ * глоссарий сайта и стиль — как у перевода абзацев. null — кэш выключен или сервер недоступен.
+ */
+async function subsCacheKey(port: chrome.runtime.Port, signature: string, targetLang: string): Promise<string | null> {
+  const url = pageUrl(port);
+  const [settings, glossary] = await Promise.all([getSettings(), glossaryForSite(siteOf(url))]);
+  if (!settings.cacheEnabled) return null;
+  const backend = await resolveBackend(settings);
+  const profile = resolveProfile(backend.model, settings.profile);
+  return cacheKey(`subs|${profile.id}`, backend.model, targetLang, signature, termsSignature(glossary), styleFor(url, settings));
+}
+
+async function subsCacheGet(port: chrome.runtime.Port, requestId: number, signature: string, targetLang: string): Promise<void> {
+  let translations: string[] | null = null;
+  try {
+    const key = await subsCacheKey(port, signature, targetLang);
+    const raw = key ? (await cache.getMany([key])).get(key) : undefined;
+    const parsed = raw ? (JSON.parse(raw) as unknown) : null;
+    if (Array.isArray(parsed) && parsed.every((t) => typeof t === 'string')) translations = parsed as string[];
+  } catch (err) {
+    console.warn(LOG, 'Кэш субтитров недоступен:', err);
+  }
+  post(port, { type: 'subs-cache', requestId, translations });
+}
+
+async function subsCachePut(port: chrome.runtime.Port, signature: string, targetLang: string, translations: string[]): Promise<void> {
+  try {
+    const key = await subsCacheKey(port, signature, targetLang);
+    if (key) await cache.putMany([{ key, text: JSON.stringify(translations) }]);
+  } catch (err) {
+    console.warn(LOG, 'Не удалось сохранить перевод субтитров:', err);
+  }
+}
 
 /** Горячая клавиша: перевод показан — вернуть оригинал, иначе перевести (или показать перевод из памяти). */
 async function toggleTranslation(tabId: number): Promise<ProgressMessage> {
@@ -478,7 +567,9 @@ async function handleMessage(message: RequestMessage): Promise<ResponseMap[Reque
     case 'translate-input':
       return translateInput(message.tabId);
     case 'sync-hover':
-      return syncHover();
+      return syncRegistrations();
+    case 'subtitles':
+      return subtitles(message.tabId, message.action);
   }
 }
 
@@ -633,6 +724,15 @@ async function handlePortMessage(port: chrome.runtime.Port, message: ContentToWo
     case 'setup':
       await replySetup(port);
       break;
+    case 'subs-cache-get':
+      await subsCacheGet(port, message.requestId, message.signature, message.targetLang);
+      break;
+    case 'subs-cache-put':
+      void subsCachePut(port, message.signature, message.targetLang, message.translations);
+      break;
+    case 'inject-hook':
+      await injectHook(port, message.requestId);
+      break;
   }
 }
 
@@ -669,7 +769,7 @@ const MENU_PAGE = 'lmt-translate-page';
 const MENU_SELECTION = 'lmt-translate-selection';
 
 chrome.runtime.onInstalled.addListener(() => {
-  void syncHover().catch(logHoverError);
+  void syncRegistrations().catch(logRegistrationError);
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({ id: MENU_PAGE, title: 'Перевести страницу', contexts: ['page'] });
     chrome.contextMenus.create({ id: MENU_SELECTION, title: 'Перевести выделенное', contexts: ['selection'] });

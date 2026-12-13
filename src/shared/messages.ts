@@ -83,9 +83,16 @@ export interface TranslateInputMessage {
   tabId: number;
 }
 
-/** Настройка наведения изменилась: зарегистрировать или снять content script для всех страниц. */
+/** Настройки наведения или YouTube изменились: зарегистрировать или снять content script и перехват субтитров. */
 export interface SyncHoverMessage {
   type: 'sync-hover';
+}
+
+/** Перевод субтитров YouTube во вкладке: включить или убрать. */
+export interface SubtitlesMessage {
+  type: 'subtitles';
+  tabId: number;
+  action: 'start' | 'stop';
 }
 
 export type RequestMessage =
@@ -103,7 +110,8 @@ export type RequestMessage =
   | TermsStatusRequest
   | CancelTermsMessage
   | TranslateInputMessage
-  | SyncHoverMessage;
+  | SyncHoverMessage
+  | SubtitlesMessage;
 
 // ---------- service worker → popup/options (ответы) ----------
 
@@ -130,11 +138,16 @@ export interface CacheInfoMessage {
   error: string | null;
 }
 
-/** Ответ на sync-hover: зарегистрирован ли скрипт и есть ли доступ ко всем сайтам. */
+/** Ответ на sync-hover: что зарегистрировано и к чему есть доступ. */
 export interface HoverStateMessage {
   type: 'hover-state';
+  /** Content script для наведения зарегистрирован. */
   registered: boolean;
   allSites: boolean;
+  /** Перехват субтитров YouTube зарегистрирован (автоперевод субтитров). */
+  youtubeRegistered: boolean;
+  /** Есть доступ к youtube.com. */
+  youtubeAccess: boolean;
 }
 
 /**
@@ -167,6 +180,7 @@ export interface ResponseMap {
   'cancel-terms': TermsStatusMessage;
   'translate-input': ProgressMessage;
   'sync-hover': HoverStateMessage;
+  subtitles: ProgressMessage;
 }
 
 /**
@@ -224,6 +238,16 @@ export interface ContentInputMessage {
   maxBatchTokens: number;
 }
 
+/** Включить или убрать перевод субтитров YouTube (ответ — progress). */
+export interface ContentSubtitlesMessage {
+  type: 'lmt-subtitles';
+  action: 'start' | 'stop';
+  targetLang: string;
+  maxBatchTokens: number;
+  useContext: boolean;
+  showOriginal: boolean;
+}
+
 /** Текст страницы для поиска имён: исходные тексты блоков по порядку (ответ — PageText). */
 export interface ContentCollectTextMessage {
   type: 'lmt-collect-text';
@@ -245,7 +269,8 @@ export type ContentCommand =
   | ContentStopMessage
   | ContentSelectionMessage
   | ContentCollectTextMessage
-  | ContentInputMessage;
+  | ContentInputMessage
+  | ContentSubtitlesMessage;
 
 // ---------- порт content ↔ service worker (chrome.runtime.connect) ----------
 
@@ -281,7 +306,36 @@ export interface SetupRequestMessage {
   type: 'setup';
 }
 
-export type ContentToWorker = TranslateBatchMessage | ReprioritizeMessage | CancelMessage | SetupRequestMessage;
+/** Перевод дорожки субтитров из кэша по видео (ответ — subs-cache). */
+export interface SubsCacheGetMessage {
+  type: 'subs-cache-get';
+  requestId: number;
+  signature: string;
+  targetLang: string;
+}
+
+/** Сохранить перевод всей дорожки субтитров. */
+export interface SubsCachePutMessage {
+  type: 'subs-cache-put';
+  signature: string;
+  targetLang: string;
+  translations: string[];
+}
+
+/** Внедрить скрипт перехвата субтитров в страницу (MAIN world); ответ — hook-injected. */
+export interface InjectHookMessage {
+  type: 'inject-hook';
+  requestId: number;
+}
+
+export type ContentToWorker =
+  | TranslateBatchMessage
+  | ReprioritizeMessage
+  | CancelMessage
+  | SetupRequestMessage
+  | SubsCacheGetMessage
+  | SubsCachePutMessage
+  | InjectHookMessage;
 
 export interface BatchPartMessage {
   type: 'batch-part';
@@ -312,4 +366,23 @@ export interface SetupMessage {
   error: string | null;
 }
 
-export type WorkerToContent = BatchPartMessage | BatchDoneMessage | BatchErrorMessage | SetupMessage;
+export interface SubsCacheMessage {
+  type: 'subs-cache';
+  requestId: number;
+  /** null — в кэше нет (или кэш выключен). */
+  translations: string[] | null;
+}
+
+export interface HookInjectedMessage {
+  type: 'hook-injected';
+  requestId: number;
+  error: string | null;
+}
+
+export type WorkerToContent =
+  | BatchPartMessage
+  | BatchDoneMessage
+  | BatchErrorMessage
+  | SetupMessage
+  | SubsCacheMessage
+  | HookInjectedMessage;

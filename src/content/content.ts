@@ -39,6 +39,8 @@ import {
   type FieldText,
 } from './input-translate';
 import { Toast } from './toast';
+import { findPlayer, pageVideoId } from '../youtube/player';
+import { YoutubeSubtitles, type SubtitleDeps, type SubtitleOptions } from '../youtube/subtitles';
 import { DomWatcher, ViewportWatcher, analyzeMutations, isNearViewport, type VisibilityChange } from './observers';
 import { ID_ATTR, Renderer } from './renderer';
 import { SelectionCard } from './selection-card';
@@ -111,6 +113,8 @@ interface BatchState {
   selection?: number;
   /** Пачка перевода поля ввода: номер задания (InputJob.seq). */
   input?: number;
+  /** Пачка предложений субтитров YouTube. */
+  subtitles?: true;
 }
 
 /** Перевод текста в поле ввода: строки поля и их переводы по мере готовности. */
@@ -194,12 +198,132 @@ function main(): void {
     lastError,
     elapsedMs: timer.elapsed(performance.now()),
     stopped: timer.stopped,
+    subtitles: youtube?.status() ?? {
+      available: findPlayer() !== null,
+      state: 'idle',
+      videoId: null,
+      total: 0,
+      done: 0,
+      error: null,
+    },
   });
 
-  /** Таймер идёт, пока в работе есть пачки страницы (перевод выделенного не считается). */
+  /** Таймер идёт, пока в работе есть пачки страницы (выделенное, поле ввода и субтитры не считаются). */
   function tickTimer(): void {
-    const busy = [...batches.values()].some((state) => state.selection === undefined);
+    const busy = [...batches.values()].some((state) => isPageBatch(state));
     timer.update(busy, performance.now());
+  }
+
+  function isPageBatch(state: BatchState): boolean {
+    return state.selection === undefined && state.input === undefined && state.subtitles === undefined;
+  }
+
+  // ---------- Субтитры YouTube (ROADMAP шаг 5) ----------
+
+  let youtube: YoutubeSubtitles | null = null;
+  let requestCounter = 0;
+  /** Ответы service worker на запросы субтитров (кэш по видео, внедрение перехвата). */
+  const pendingReplies = new Map<number, (message: WorkerToContent) => void>();
+
+  function askWorker<T extends WorkerToContent>(build: (requestId: number) => ContentToWorker): Promise<T> {
+    return new Promise((resolve, reject) => {
+      const requestId = ++requestCounter;
+      const timer = setTimeout(() => {
+        pendingReplies.delete(requestId);
+        reject(new Error('Расширение не ответило.'));
+      }, SETUP_TIMEOUT_MS);
+      pendingReplies.set(requestId, (message) => {
+        clearTimeout(timer);
+        resolve(message as T);
+      });
+      try {
+        post(build(requestId));
+      } catch (err) {
+        clearTimeout(timer);
+        pendingReplies.delete(requestId);
+        reject(err instanceof Error ? err : new Error(String(err)));
+      }
+    });
+  }
+
+  const subtitleDeps: SubtitleDeps = {
+    sendBatch(items, lang, target, priority, background) {
+      const batchId = `b${++batchCounter}`;
+      addBatch(batchId, {
+        items,
+        received: new Set(),
+        blockIds: new Set(),
+        priority,
+        sourceLang: lang,
+        targetLang: target,
+        subtitles: true,
+        ...(background !== undefined ? { background } : {}),
+      });
+      return batchId;
+    },
+    reprioritize(batchId, priority) {
+      const state = batches.get(batchId);
+      if (!state || state.priority === priority) return;
+      state.priority = priority;
+      if (port) post({ type: 'reprioritize', batchId, priority });
+    },
+    async cacheGet(signature, target) {
+      try {
+        const reply = await askWorker<Extract<WorkerToContent, { type: 'subs-cache' }>>((requestId) => ({
+          type: 'subs-cache-get',
+          requestId,
+          signature,
+          targetLang: target,
+        }));
+        return reply.translations;
+      } catch {
+        return null;
+      }
+    },
+    cachePut(signature, target, translations) {
+      try {
+        post({ type: 'subs-cache-put', signature, targetLang: target, translations });
+      } catch (err) {
+        console.warn(LOG, 'Не удалось сохранить перевод субтитров:', err);
+      }
+    },
+    async injectHook() {
+      const reply = await askWorker<Extract<WorkerToContent, { type: 'hook-injected' }>>((requestId) => ({ type: 'inject-hook', requestId }));
+      if (reply.error) throw new Error(reply.error);
+    },
+    detectLanguage: (text) => detectTextLanguage(text),
+    async fetchText(url) {
+      const response = await fetch(url, { credentials: 'include' });
+      return response.text();
+    },
+  };
+
+  function subtitlesController(): YoutubeSubtitles {
+    youtube ??= new YoutubeSubtitles(subtitleDeps);
+    return youtube;
+  }
+
+  /** Автоперевод субтитров и переход к другому видео: настройки берутся у service worker (setup). */
+  async function startSubtitlesFromSettings(): Promise<void> {
+    const setup = await requestSetup();
+    if (setup.error) {
+      console.warn(LOG, 'Субтитры:', setup.error);
+      return;
+    }
+    const stored = await chrome.storage.sync.get('youtubeShowOriginal');
+    await subtitlesController().start({
+      targetLang: setup.targetLang,
+      maxBatchTokens: setup.maxBatchTokens,
+      useContext: setup.useContext,
+      showOriginal: stored['youtubeShowOriginal'] !== false,
+    });
+  }
+
+  /** Страница видео: автоперевод субтитров включён в настройках или перевод уже идёт (переход к следующему видео). */
+  async function maybeAutoSubtitles(): Promise<void> {
+    if (!findPlayer() || pageVideoId() === null) return;
+    const stored = await chrome.storage.sync.get('youtubeAuto');
+    if (stored['youtubeAuto'] === true || youtube?.isActive) await startSubtitlesFromSettings();
   }
 
   function post(message: ContentToWorker): void {
@@ -397,6 +521,10 @@ function main(): void {
       closeInputBatch(batchId, state, error);
       return;
     }
+    if (state.subtitles) {
+      youtube?.onBatchClosed(batchId, error);
+      return;
+    }
     for (const item of state.items) {
       if (!state.received.has(item.id)) renderer.markFailed(assembler.fail(item.id));
     }
@@ -468,6 +596,11 @@ function main(): void {
       for (const resolve of waiters) resolve(message);
       return;
     }
+    if (message.type === 'subs-cache' || message.type === 'hook-injected') {
+      pendingReplies.get(message.requestId)?.(message);
+      pendingReplies.delete(message.requestId);
+      return;
+    }
     // Сообщения о пачках, забытых после «Стоп» или смены языка, игнорируем.
     const state = batches.get(message.batchId);
     if (!state) return;
@@ -476,6 +609,7 @@ function main(): void {
         state.received.add(message.id);
         if (state.selection !== undefined) acceptSelectionPart(state.selection, message.id, message.text);
         else if (state.input !== undefined) acceptInputPart(state.input, message.id, message.text);
+        else if (state.subtitles) youtube?.onPart(message.batchId, message.id, message.text);
         else acceptItem(message.id, message.text, message.plain);
         break;
       case 'batch-done':
@@ -503,7 +637,7 @@ function main(): void {
     timer.stop(performance.now());
     for (const state of batches.values()) {
       for (const item of state.items) {
-        if (state.received.has(item.id) || state.selection !== undefined || state.input !== undefined) continue;
+        if (state.received.has(item.id) || !isPageBatch(state)) continue;
         const blockId = assembler.blockIdOf(item.id);
         assembler.forget(blockId);
         renderer.markQueued(blockId);
@@ -515,6 +649,7 @@ function main(): void {
       inputJob = null;
       toast.hide();
     }
+    youtube?.stop();
     if (selectionJob) {
       selectionJob.batchIds.clear();
       selectionJob.error = 'Перевод остановлен.';
@@ -898,6 +1033,9 @@ function main(): void {
     if ('hoverEnabled' in changes || 'hoverKey' in changes || 'targetLang' in changes) void applyHoverSettings();
   });
   void applyHoverSettings().catch((err: unknown) => console.warn(LOG, 'Настройки наведения:', err));
+  // YouTube — SPA: переход к другому видео не перезагружает страницу.
+  document.addEventListener('yt-navigate-finish', () => void maybeAutoSubtitles().catch((err: unknown) => console.warn(LOG, 'Субтитры:', err)));
+  void maybeAutoSubtitles().catch((err: unknown) => console.warn(LOG, 'Субтитры:', err));
 
   chrome.runtime.onMessage.addListener((command: ContentCommand, _sender, sendResponse) => {
     switch (command.type) {
@@ -922,6 +1060,29 @@ function main(): void {
           },
         );
         return true;
+      case 'lmt-subtitles': {
+        if (command.action === 'stop') {
+          youtube?.stop();
+          sendResponse(progress());
+          return false;
+        }
+        const options: SubtitleOptions = {
+          targetLang: command.targetLang,
+          maxBatchTokens: command.maxBatchTokens,
+          useContext: command.useContext,
+          showOriginal: command.showOriginal,
+        };
+        subtitlesController()
+          .start(options)
+          .then(
+            () => sendResponse(progress()),
+            (err: unknown) => {
+              console.error(LOG, err);
+              sendResponse(progress());
+            },
+          );
+        return true;
+      }
       case 'lmt-collect-text':
         collectText(command.targetLang).then(sendResponse, (err: unknown) => {
           console.error(LOG, err);

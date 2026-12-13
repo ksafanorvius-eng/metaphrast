@@ -76,6 +76,8 @@ function shouldSkip(el: Element): boolean {
   if (el.getAttribute('translate') === 'no') return true;
   if (el.classList.contains('notranslate')) return true;
   if (el.classList.contains(TRANSLATION_CLASS)) return true;
+  // Плеер YouTube: его субтитры переводит отдельный режим (ROADMAP шаг 5), а кнопки и меню плеера — не текст статьи.
+  if (el.id === 'movie_player') return true;
   const editable = el.getAttribute('contenteditable');
   if (editable !== null && editable !== 'false') return true;
   return false;

@@ -34,6 +34,7 @@ import {
   type Settings,
 } from '../shared/settings';
 import type { ConnectionStatus } from '../shared/types';
+import { YOUTUBE_MATCHES } from '../shared/registrations';
 
 function $<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -390,12 +391,20 @@ const hoverEnabledInput = $<HTMLInputElement>('hover-enabled');
 const hoverKeySelect = $<HTMLSelectElement>('hover-key');
 const inputLangSelect = $<HTMLSelectElement>('input-lang');
 const hoverWarning = $('hover-warning');
+const youtubeAutoInput = $<HTMLInputElement>('youtube-auto');
+const youtubeOriginalInput = $<HTMLInputElement>('youtube-original');
+const youtubeWarning = $('youtube-warning');
 
 /** После сохранения: service worker регистрирует content script; предупреждаем, если доступа ко всем сайтам нет. */
 async function syncHover(): Promise<void> {
   try {
     const state = await sendToBackground({ type: 'sync-hover' });
     const limited = state.registered && !state.allSites;
+    const noYoutube = youtubeAutoInput.checked && !state.youtubeAccess;
+    youtubeWarning.hidden = !noYoutube;
+    youtubeWarning.textContent = noYoutube
+      ? 'Доступ к youtube.com не разрешён: субтитры переводятся только кнопкой «Перевести субтитры» в окне расширения.'
+      : '';
     hoverWarning.hidden = !limited;
     hoverWarning.textContent = limited
       ? 'Доступ ко всем сайтам не разрешён: перевод при наведении работает только на вкладках, где вы уже нажимали «Перевести».'
@@ -437,6 +446,8 @@ async function save(auto: AutoFields, invalid: string[], permission: Promise<boo
     hoverEnabled: hoverEnabledInput.checked,
     ...(isHoverKey(hoverKeySelect.value) ? { hoverKey: hoverKeySelect.value } : {}),
     inputTargetLang: inputLangSelect.value,
+    youtubeAuto: youtubeAutoInput.checked,
+    youtubeShowOriginal: youtubeOriginalInput.checked,
   };
   await Promise.all([
     saveSettings(modelField.hidden ? { ...common, ...quality } : { ...common, ...quality, model: modelSelect.value }),
@@ -464,9 +475,9 @@ saveButton.addEventListener('click', () => {
   // Разрешение запрашивается прямо в обработчике клика: Chrome показывает запрос только в ответ на действие.
   const { fields, invalid } = readAuto();
   const needsAccess = fields.autoSites.length > 0 || fields.autoLangs.length > 0 || hoverEnabledInput.checked;
-  const permission = needsAccess
-    ? chrome.permissions.request({ origins: ['<all_urls>'] }).catch(() => false)
-    : Promise.resolve(true);
+  // Доступ ко всем сайтам (автоперевод, наведение) или только к youtube.com (субтитры) — одним запросом.
+  const origins = needsAccess ? ['<all_urls>'] : youtubeAutoInput.checked ? YOUTUBE_MATCHES : [];
+  const permission = origins.length > 0 ? chrome.permissions.request({ origins }).catch(() => false) : Promise.resolve(true);
   void save(fields, invalid, permission);
 });
 urlInput.addEventListener('keydown', (e) => {
@@ -490,6 +501,8 @@ async function init(): Promise<void> {
   hoverKeySelect.value = settings.hoverKey;
   inputLangSelect.replaceChildren(...LANGUAGES.map((l) => option(l.code, l.ruName)));
   inputLangSelect.value = settings.inputTargetLang;
+  youtubeAutoInput.checked = settings.youtubeAuto;
+  youtubeOriginalInput.checked = settings.youtubeShowOriginal;
   defaultStyleSelect.replaceChildren(...STYLE_IDS.map((id) => option(id, STYLES[id].title)));
   defaultStyleSelect.value = settings.style;
   updateBatchHint();

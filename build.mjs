@@ -47,10 +47,13 @@ const esmBuild = {
   format: 'esm',
 };
 
-/** Content script внедряется через executeScript, ESM там нельзя — собираем в IIFE. */
+/**
+ * Content script внедряется через executeScript, ESM там нельзя — собираем в IIFE.
+ * youtube-hook — перехват субтитров YouTube в контексте страницы (MAIN world), тоже IIFE.
+ */
 const contentBuild = {
   ...common,
-  entryPoints: { content: 'src/content/content.ts' },
+  entryPoints: { content: 'src/content/content.ts', 'youtube-hook': 'src/youtube/page-hook.ts' },
   format: 'iife',
 };
 

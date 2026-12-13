@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Test video — YouTube player imitation</title>
+  <style>
+    body { font: 16px/1.5 sans-serif; margin: 2em; }
+    #movie_player { position: relative; width: 640px; height: 360px; background: #111; }
+    video { width: 100%; height: 100%; }
+    .ytp-caption-window-container { position: absolute; bottom: 40px; left: 0; right: 0; text-align: center; color: #fff; }
+    .ytp-subtitles-button { position: absolute; right: 8px; bottom: 8px; }
+  </style>
+</head>
+<body>
+  <!-- Имитация плеера YouTube для тестов перевода субтитров (ROADMAP шаг 5): та же разметка (#movie_player,
+       кнопка CC, контейнер субтитров), а дорожка запрашивается с «токеном», как у настоящего плеера.
+       Видео — тишина, созданная на странице; время задаётся через window.__seek(секунды). -->
+  <h1 id="title">A day at the lighthouse</h1>
+  <div id="movie_player">
+    <video></video>
+    <div class="ytp-caption-window-container"><span class="ytp-caption-segment" id="native">native captions</span></div>
+    <button class="ytp-subtitles-button" aria-pressed="false" type="button">CC</button>
+  </div>
+  <p id="description">A short film about the keeper of an old lighthouse.</p>
+  <script>
+    // Настоящее медиа (тишина, 12 минут), чтобы время и перемотка были настоящими: расширение читает
+    // currentTime из своего изолированного мира, подмена свойства скриптом страницы там не видна.
+    const video = document.querySelector('video');
+    const RATE = 4000;
+    const SECONDS = 720;
+    const wav = new DataView(new ArrayBuffer(44 + RATE * SECONDS));
+    const ascii = (offset, text) => [...text].forEach((c, i) => wav.setUint8(offset + i, c.charCodeAt(0)));
+    ascii(0, 'RIFF'); wav.setUint32(4, 36 + RATE * SECONDS, true); ascii(8, 'WAVE'); ascii(12, 'fmt ');
+    wav.setUint32(16, 16, true); wav.setUint16(20, 1, true); wav.setUint16(22, 1, true); wav.setUint32(24, RATE, true);
+    wav.setUint32(28, RATE, true); wav.setUint16(32, 1, true); wav.setUint16(34, 8, true); ascii(36, 'data');
+    wav.setUint32(40, RATE * SECONDS, true);
+    for (let i = 44; i < wav.byteLength; i++) wav.setUint8(i, 128);
+    video.src = URL.createObjectURL(new Blob([wav.buffer], { type: 'audio/wav' }));
+    const ready = new Promise((resolve) => video.addEventListener('loadedmetadata', resolve, { once: true }));
+    window.__seek = async (seconds) => {
+      await ready;
+      await new Promise((resolve) => {
+        video.addEventListener('seeked', resolve, { once: true });
+        video.currentTime = seconds;
+      });
+    };
+
+    const cc = document.querySelector('.ytp-subtitles-button');
+    const videoId = () => new URLSearchParams(location.search).get('v') ?? '';
+    const setupButton = () => {
+      if (videoId().startsWith('nosubs')) cc.setAttribute('aria-disabled', 'true');
+      else cc.removeAttribute('aria-disabled');
+    };
+    setupButton();
+
+    /** Как плеер: дорожка запрашивается с токеном; автоматические — через XMLHttpRequest, ручные — через fetch. */
+    function loadCaptions() {
+      const id = videoId();
+      const asr = id.startsWith('asr');
+      const url = `/api/timedtext?v=${id}&lang=en${asr ? '&kind=asr' : ''}&fmt=json3&pot=TOKEN`;
+      if (asr) {
+        const xhr = new XMLHttpRequest();
+        xhr.open('GET', url);
+        xhr.send();
+      } else {
+        fetch(url).then((r) => r.text());
+      }
+    }
+
+    cc.addEventListener('click', () => {
+      if (cc.getAttribute('aria-disabled') === 'true') return;
+      const on = cc.getAttribute('aria-pressed') !== 'true';
+      cc.setAttribute('aria-pressed', String(on));
+      if (on) loadCaptions();
+    });
+
+    /** Переход к другому видео без перезагрузки, как в YouTube. */
+    window.__navigate = (id) => {
+      history.pushState(null, '', `?v=${id}`);
+      video.currentTime = 0;
+      setupButton();
+      if (cc.getAttribute('aria-pressed') === 'true') loadCaptions();
+      document.dispatchEvent(new Event('yt-navigate-finish'));
+    };
+  </script>
+</body>
+</html>

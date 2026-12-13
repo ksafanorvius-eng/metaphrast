@@ -1,6 +1,7 @@
 import { BUILD_ID } from '../shared/build';
 import { LANGUAGES, STYLES, STYLE_IDS, isStyleId } from '@lm-translate/core';
 import { sendToBackground, type ProgressMessage, type TermsStatusMessage } from '../shared/messages';
+import type { SubtitleStatus } from '../shared/types';
 import { getSettings, isDisplayMode, saveSettings, siteOf, styleFor, withSiteStyle } from '../shared/settings';
 import type { ConnectionStatus } from '../shared/types';
 import { progressText } from './progress-text';
@@ -39,6 +40,12 @@ const styleSelect = $<HTMLSelectElement>('style');
 const termsBlock = $('terms-block');
 const termsButton = $<HTMLButtonElement>('find-terms');
 const termsStatusText = $('terms-status');
+const subsBlock = $('subs-block');
+const subsButton = $<HTMLButtonElement>('subs');
+const subsStatusText = $('subs-status');
+/** Страница видео YouTube — кнопка субтитров видна и до первого перевода (content script ещё не внедрён). */
+let youtubeVideo = false;
+let subsActive = false;
 
 const STALE_WORKER =
   'Расширение пересобрано, но не перезагружено: service worker работает от старой сборки. ' +
@@ -77,7 +84,36 @@ function renderProgress(reply: ProgressMessage): void {
     stopButton.disabled = p.pending === 0;
     translateButton.textContent = p.showingOriginal ? 'Показать перевод' : 'Перевести страницу';
   }
+  renderSubtitles(p?.subtitles ?? null);
   renderError();
+}
+
+function renderSubtitles(status: SubtitleStatus | null): void {
+  subsBlock.hidden = !(youtubeVideo || status?.available);
+  subsActive = status !== null && status.state !== 'idle';
+  subsButton.textContent = subsActive ? 'Убрать перевод субтитров' : 'Перевести субтитры';
+  subsStatusText.textContent = !status
+    ? ''
+    : status.state === 'error'
+      ? (status.error ?? 'Ошибка')
+      : status.state === 'waiting'
+        ? 'Жду субтитры от плеера…'
+        : status.total > 0 && status.state !== 'idle'
+          ? `Субтитры: переведено ${status.done} из ${status.total}`
+          : '';
+}
+
+async function toggleSubtitles(): Promise<void> {
+  if (tabId === null) return;
+  subsButton.disabled = true;
+  try {
+    renderProgress(await sendToBackground({ type: 'subtitles', tabId, action: subsActive ? 'stop' : 'start' }));
+  } catch (err) {
+    translationError = String(err);
+    renderError();
+  } finally {
+    subsButton.disabled = false;
+  }
 }
 
 async function refreshStatus(): Promise<void> {
@@ -233,6 +269,8 @@ async function init(): Promise<void> {
   tabId = tab?.id ?? null;
   if (tabId === null) translateButton.disabled = true;
 
+  youtubeVideo = /^https:\/\/(www\.|m\.)?youtube\.com\/(watch|shorts\/)/.test(tab?.url ?? '');
+  subsBlock.hidden = !youtubeVideo;
   const site = siteOf(tab?.url);
   if (site) {
     neverRow.hidden = false;
@@ -267,6 +305,7 @@ originalButton.addEventListener('click', () => void command('show-original'));
 stopButton.addEventListener('click', () => void stop());
 refreshButton.addEventListener('click', () => void refreshStatus());
 termsButton.addEventListener('click', () => void toggleTerms());
+subsButton.addEventListener('click', () => void toggleSubtitles());
 $('open-options').addEventListener('click', () => void chrome.runtime.openOptionsPage());
 
 void init();

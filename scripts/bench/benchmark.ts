@@ -11,6 +11,7 @@
  *   npm run bench -- --model hy-mt3-7b --pages fiction-en --batch 400 --context off,on --names scripts/bench/names-fiction-en.csv
  *   npm run bench -- --model hy-mt3-7b --pages fiction-en --style normal,literary
  *   npm run bench -- --model hy-mt3-7b --pages fiction-en,fiction-ja --terms --names-dir scripts/bench
+ *   npm run bench -- --model hy-mt3-7b --pages fiction-en --subs manual,asr --batch 900 --concurrency 2
  *
  * Результаты: bench-out/<метка>.json (всё) и bench-out/<метка>.md (сводка и переводы).
  */
@@ -20,6 +21,7 @@ import { parseArgs } from 'node:util';
 import { JSDOM } from 'jsdom';
 import {
   PartsAssembler,
+  buildSentences,
   extractTerms,
   findTerms,
   glossaryFromCsv,
@@ -77,6 +79,11 @@ const { values: argv } = parseArgs({
     'names-dir': { type: 'string', default: '' },
     /** Вместо перевода — поиск имён и терминов (extractTerms). */
     terms: { type: 'boolean', default: false },
+    /**
+     * Вместо страницы — дорожка субтитров из её текста (ROADMAP шаг 5): manual — строки по полфразы,
+     * asr — слова без знаков препинания и заглавных, как автоматические субтитры.
+     */
+    subs: { type: 'string', default: '' },
   },
 });
 
@@ -606,6 +613,21 @@ async function main(): Promise<void> {
     return;
   }
 
+  if (argv.subs) {
+    for (const model of argv.model!) {
+      await warmUp(model);
+      const base = resolveProfile(model, argv.profile);
+      for (const batchTokens of numbers(argv.batch).length ? numbers(argv.batch) : [base.maxBatchTokens]) {
+        for (const concurrency of concurrencies) {
+          for (const name of pages) {
+            for (const kind of list(argv.subs)) console.log(await runSubs(model, name, kind, batchTokens, concurrency, label));
+          }
+        }
+      }
+    }
+    return;
+  }
+
   if (argv.terms) {
     for (const model of argv.model!) {
       await warmUp(model);
@@ -655,6 +677,89 @@ async function main(): Promise<void> {
   await writeFile(`${argv.out}/${label}.json`, JSON.stringify(runs, null, 2));
   await writeFile(`${argv.out}/${label}.md`, `# Замеры: ${label}\n\n${summary}\n\n${reviewSection(runs)}`);
   console.log(`\n${summary}\n\nПодробно: ${argv.out}/${label}.md`);
+}
+
+// ---------- Субтитры ----------
+
+/** Реплики дорожки из текста страницы: темп речи ~15 знаков в секунду, паузы между предложениями. */
+async function subtitleCues(name: string, kind: string): Promise<{ start: number; end: number; text: string }[]> {
+  const page = await preparePage(name, 100_000, argv.target);
+  const text = page.items.map((i) => stripMarkers(i.text)).join(' ');
+  const sentences = text.match(/[^.!?]+[.!?]+["”]?/g)?.map((x) => x.trim()) ?? [text];
+  const cues: { start: number; end: number; text: string }[] = [];
+  let t = 0;
+  for (const sentence of sentences) {
+    if (kind === 'asr') {
+      for (const word of sentence.toLowerCase().replace(/[.,!?;:"“”]/g, '').split(/\s+/).filter(Boolean)) {
+        const duration = 150 + word.length * 55;
+        cues.push({ start: t, end: t + duration, text: word });
+        t += duration;
+      }
+      t += 600; // пауза короче порога предложения: границы — по длине, как у речи без пауз
+    } else {
+      const words = sentence.split(' ');
+      const half = Math.ceil(words.length / 2);
+      for (const part of [words.slice(0, half).join(' '), words.slice(half).join(' ')].filter(Boolean)) {
+        const duration = Math.round((part.length / 15) * 1000);
+        cues.push({ start: t, end: t + duration, text: part });
+        t += duration;
+      }
+      t += 400;
+    }
+  }
+  return cues;
+}
+
+/** Перевод дорожки субтитров так же, как в расширении: пачки предложений, контекст — 4 предыдущих. */
+async function runSubs(model: string, name: string, kind: string, batchTokens: number, concurrency: number, label: string): Promise<string> {
+  const profile = resolveProfile(model, argv.profile);
+  const page = await preparePage(name, 100_000, argv.target);
+  const sentences = buildSentences(await subtitleCues(name, kind), page.sourceLang);
+  const items: BatchItem[] = sentences.map((s, i) => ({ id: `y${i}`, text: s.text }));
+  const requests: RequestStat[] = [];
+  const ctx: TranslateContext = {
+    baseUrl: argv.server,
+    model,
+    profile,
+    sourceLang: page.sourceLang,
+    targetLang: argv.target,
+    fetchImpl: meteredFetch(requests),
+  };
+  const batches: { items: BatchItem[]; background: string }[] = [];
+  let first = 0;
+  for (const batch of makeBatches(items, batchTokens)) {
+    const previous = sentences.slice(Math.max(0, first - 4), first).map((s) => s.text).join(' ');
+    batches.push({ items: batch, background: pickBackground([previous]) });
+    first += batch.length;
+  }
+  const results: BatchResult = new Map();
+  const { counts, restore } = captureConsole();
+  const t0 = performance.now();
+  let firstAt: number | null = null;
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (next < batches.length) {
+      const { items: batch, background } = batches[next++]!;
+      const done = await translateBatch(batch, { ...ctx, background }, () => (firstAt ??= performance.now() - t0));
+      for (const [id, value] of done) results.set(id, value);
+    }
+  };
+  try {
+    await Promise.all(Array.from({ length: concurrency }, worker));
+  } finally {
+    restore();
+  }
+  const seconds = (performance.now() - t0) / 1000;
+  const lengths = sentences.map((s) => s.text.length);
+  const summary =
+    `${model} субтитры ${name}/${kind}: предложений ${sentences.length} (средняя длина ${Math.round(lengths.reduce((a, b) => a + b, 0) / lengths.length)} зн., ` +
+    `макс. ${Math.max(...lengths)}), пачек ${batches.length}, пачка=${batchTokens}, парал.=${concurrency}: всего ${fmt(seconds)} с, ` +
+    `первая строка ${fmt(firstAt === null ? null : firstAt / 1000)} с, запросов ${requests.length}, делений ${counts.splits}, ` +
+    `без перевода ${items.filter((i) => !results.get(i.id)).length}`;
+  const rows = sentences.map((s, i) => `- \`${(s.start / 1000).toFixed(1)} с\` ${s.text}\n  - ${results.get(`y${i}`)?.text ?? '—'}`);
+  await mkdir(argv.out, { recursive: true });
+  await writeFile(`${argv.out}/${label}-${name}-${kind}.md`, `# ${summary}\n\n${rows.join('\n')}\n`);
+  return summary;
 }
 
 /** Поиск имён и терминов на странице: что нашлось, полнота по списку имён, время. */

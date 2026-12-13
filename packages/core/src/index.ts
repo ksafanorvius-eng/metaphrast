@@ -14,6 +14,7 @@ export * from './profiles';
 export * from './prompts';
 export * from './queue';
 export * from './styles';
+export * from './subtitles';
 export * from './terms';
 export * from './translator';
 export * from './types';

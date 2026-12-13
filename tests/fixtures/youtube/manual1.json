@@ -1,0 +1,724 @@
+{
+"events": [
+{
+"tStartMs": 0,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "Sentence 0 says that the"
+}
+]
+},
+{
+"tStartMs": 2500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "keeper climbs the tower before sunset."
+}
+]
+},
+{
+"tStartMs": 15000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "Sentence 1 says that the"
+}
+]
+},
+{
+"tStartMs": 17500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "lamp needs fresh oil every evening."
+}
+]
+},
+{
+"tStartMs": 30000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "Sentence 2 says that storms"
+}
+]
+},
+{
+"tStartMs": 32500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "come from the north in autumn."
+}
+]
+},
+{
+"tStartMs": 45000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "Sentence 3 says that ships"
+}
+]
+},
+{
+"tStartMs": 47500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "wait outside the harbor until dawn."
+}
+]
+},
+{
+"tStartMs": 60000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "Sentence 4 says that the"
+}
+]
+},
+{
+"tStartMs": 62500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "old logbook records every passing vessel."
+}
+]
+},
+{
+"tStartMs": 75000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "Sentence 5 says that fog"
+}
+]
+},
+{
+"tStartMs": 77500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "can hide the light for hours."
+}
+]
+},
+{
+"tStartMs": 90000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "Sentence 6 says that the bell"
+}
+]
+},
+{
+"tStartMs": 92500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "rings when the fog is thick."
+}
+]
+},
+{
+"tStartMs": 105000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "Sentence 7 says that children from"
+}
+]
+},
+{
+"tStartMs": 107500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "the village bring bread on Sundays."
+}
+]
+},
+{
+"tStartMs": 120000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "Sentence 8 says that the"
+}
+]
+},
+{
+"tStartMs": 122500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "keeper climbs the tower before sunset."
+}
+]
+},
+{
+"tStartMs": 135000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "Sentence 9 says that the"
+}
+]
+},
+{
+"tStartMs": 137500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "lamp needs fresh oil every evening."
+}
+]
+},
+{
+"tStartMs": 150000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "Sentence 10 says that storms"
+}
+]
+},
+{
+"tStartMs": 152500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "come from the north in autumn."
+}
+]
+},
+{
+"tStartMs": 165000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "Sentence 11 says that ships"
+}
+]
+},
+{
+"tStartMs": 167500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "wait outside the harbor until dawn."
+}
+]
+},
+{
+"tStartMs": 180000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "Sentence 12 says that the"
+}
+]
+},
+{
+"tStartMs": 182500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "old logbook records every passing vessel."
+}
+]
+},
+{
+"tStartMs": 195000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "Sentence 13 says that fog"
+}
+]
+},
+{
+"tStartMs": 197500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "can hide the light for hours."
+}
+]
+},
+{
+"tStartMs": 210000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "Sentence 14 says that the bell"
+}
+]
+},
+{
+"tStartMs": 212500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "rings when the fog is thick."
+}
+]
+},
+{
+"tStartMs": 225000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "Sentence 15 says that children from"
+}
+]
+},
+{
+"tStartMs": 227500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "the village bring bread on Sundays."
+}
+]
+},
+{
+"tStartMs": 240000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "Sentence 16 says that the"
+}
+]
+},
+{
+"tStartMs": 242500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "keeper climbs the tower before sunset."
+}
+]
+},
+{
+"tStartMs": 255000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "Sentence 17 says that the"
+}
+]
+},
+{
+"tStartMs": 257500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "lamp needs fresh oil every evening."
+}
+]
+},
+{
+"tStartMs": 270000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "Sentence 18 says that storms"
+}
+]
+},
+{
+"tStartMs": 272500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "come from the north in autumn."
+}
+]
+},
+{
+"tStartMs": 285000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "Sentence 19 says that ships"
+}
+]
+},
+{
+"tStartMs": 287500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "wait outside the harbor until dawn."
+}
+]
+},
+{
+"tStartMs": 300000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "Sentence 20 says that the"
+}
+]
+},
+{
+"tStartMs": 302500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "old logbook records every passing vessel."
+}
+]
+},
+{
+"tStartMs": 315000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "Sentence 21 says that fog"
+}
+]
+},
+{
+"tStartMs": 317500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "can hide the light for hours."
+}
+]
+},
+{
+"tStartMs": 330000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "Sentence 22 says that the bell"
+}
+]
+},
+{
+"tStartMs": 332500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "rings when the fog is thick."
+}
+]
+},
+{
+"tStartMs": 345000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "Sentence 23 says that children from"
+}
+]
+},
+{
+"tStartMs": 347500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "the village bring bread on Sundays."
+}
+]
+},
+{
+"tStartMs": 360000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "Sentence 24 says that the"
+}
+]
+},
+{
+"tStartMs": 362500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "keeper climbs the tower before sunset."
+}
+]
+},
+{
+"tStartMs": 375000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "Sentence 25 says that the"
+}
+]
+},
+{
+"tStartMs": 377500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "lamp needs fresh oil every evening."
+}
+]
+},
+{
+"tStartMs": 390000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "Sentence 26 says that storms"
+}
+]
+},
+{
+"tStartMs": 392500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "come from the north in autumn."
+}
+]
+},
+{
+"tStartMs": 405000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "Sentence 27 says that ships"
+}
+]
+},
+{
+"tStartMs": 407500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "wait outside the harbor until dawn."
+}
+]
+},
+{
+"tStartMs": 420000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "Sentence 28 says that the"
+}
+]
+},
+{
+"tStartMs": 422500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "old logbook records every passing vessel."
+}
+]
+},
+{
+"tStartMs": 435000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "Sentence 29 says that fog"
+}
+]
+},
+{
+"tStartMs": 437500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "can hide the light for hours."
+}
+]
+},
+{
+"tStartMs": 450000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "Sentence 30 says that the bell"
+}
+]
+},
+{
+"tStartMs": 452500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "rings when the fog is thick."
+}
+]
+},
+{
+"tStartMs": 465000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "Sentence 31 says that children from"
+}
+]
+},
+{
+"tStartMs": 467500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "the village bring bread on Sundays."
+}
+]
+},
+{
+"tStartMs": 480000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "Sentence 32 says that the"
+}
+]
+},
+{
+"tStartMs": 482500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "keeper climbs the tower before sunset."
+}
+]
+},
+{
+"tStartMs": 495000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "Sentence 33 says that the"
+}
+]
+},
+{
+"tStartMs": 497500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "lamp needs fresh oil every evening."
+}
+]
+},
+{
+"tStartMs": 510000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "Sentence 34 says that storms"
+}
+]
+},
+{
+"tStartMs": 512500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "come from the north in autumn."
+}
+]
+},
+{
+"tStartMs": 525000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "Sentence 35 says that ships"
+}
+]
+},
+{
+"tStartMs": 527500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "wait outside the harbor until dawn."
+}
+]
+},
+{
+"tStartMs": 540000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "Sentence 36 says that the"
+}
+]
+},
+{
+"tStartMs": 542500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "old logbook records every passing vessel."
+}
+]
+},
+{
+"tStartMs": 555000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "Sentence 37 says that fog"
+}
+]
+},
+{
+"tStartMs": 557500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "can hide the light for hours."
+}
+]
+},
+{
+"tStartMs": 570000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "Sentence 38 says that the bell"
+}
+]
+},
+{
+"tStartMs": 572500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "rings when the fog is thick."
+}
+]
+},
+{
+"tStartMs": 585000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "Sentence 39 says that children from"
+}
+]
+},
+{
+"tStartMs": 587500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "the village bring bread on Sundays."
+}
+]
+}
+]
+}

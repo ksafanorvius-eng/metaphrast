@@ -36,6 +36,10 @@ export interface Settings {
   hoverKey: HoverKey;
   /** На какой язык переводить текст в поле ввода (горячая клавиша translate-input). */
   inputTargetLang: string;
+  /** Переводить субтитры YouTube на всех видео автоматически (ROADMAP шаг 5). */
+  youtubeAuto: boolean;
+  /** Показывать строку оригинала над переводом субтитров. */
+  youtubeShowOriginal: boolean;
 }
 
 /** Клавиша-модификатор для наведения — значения KeyboardEvent.key. */
@@ -72,6 +76,9 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   hoverEnabled: false,
   hoverKey: 'Alt',
   inputTargetLang: 'en',
+  // Выключено: нужен доступ к youtube.com и скрипт перехвата на каждой странице YouTube.
+  youtubeAuto: false,
+  youtubeShowOriginal: true,
 };
 
 export const MAX_CONCURRENCY = 4;

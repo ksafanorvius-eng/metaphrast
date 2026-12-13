@@ -7,6 +7,8 @@
  *                                поиск имён (json_schema «terms») — слова с заглавной буквы из текста;
  *                                поддерживает stream: true, задержку, потерю меток и ошибку 500
  * - GET  /fixtures/<файл>      → тестовые страницы из tests/fixtures
+ * - GET  /api/timedtext?v=…    → дорожка субтитров tests/fixtures/youtube/<v>.json, как у YouTube:
+ *                                без параметра pot — пустой ответ
  *
  * Каждый запрос к модели записывается в `requests`: когда начался, чем закончился, оборвал ли его клиент.
  * Запуск вручную: `node tests/mock-server/server.ts [порт]` (Node 23.6+ понимает TypeScript без сборки).
@@ -197,6 +199,16 @@ export async function startMockServer(port = 0, overrides: Partial<MockConfig> =
     }
   }
 
+  /** Субтитры как у YouTube: без токена плеера (pot) — пустое тело при статусе 200. */
+  async function timedtext(url: URL, res: ServerResponse): Promise<void> {
+    const id = url.searchParams.get('v') ?? '';
+    let body = '';
+    if (url.searchParams.get('pot') && /^[\w-]+$/.test(id)) {
+      body = await readFile(join(FIXTURES, 'youtube', `${id}.json`), 'utf8').catch(() => '');
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }).end(body);
+  }
+
   const server: Server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
     const handle = async () => {
@@ -205,6 +217,8 @@ export async function startMockServer(port = 0, overrides: Partial<MockConfig> =
         res.end(JSON.stringify({ object: 'list', data: [{ id: MOCK_MODEL, object: 'model' }] }));
       } else if (req.method === 'POST' && url.pathname === '/v1/chat/completions') {
         await chat(req, res);
+      } else if (req.method === 'GET' && url.pathname === '/api/timedtext') {
+        await timedtext(url, res);
       } else if (req.method === 'GET' && url.pathname.startsWith('/fixtures/')) {
         await fixture(url.pathname.slice('/fixtures/'.length), res);
       } else {
