@@ -25,12 +25,16 @@ import {
 } from '../shared/glossary-storage';
 import { sendToBackground } from '../shared/messages';
 import {
+  CARD_SCALE,
+  SUBTITLE_SCALE,
   clampConcurrency,
+  clampScale,
   getSettings,
   isHoverKey,
   normalizeHost,
   normalizeServerUrl,
   saveSettings,
+  scaleOptions,
   type Settings,
 } from '../shared/settings';
 import type { ConnectionStatus } from '../shared/types';
@@ -394,6 +398,8 @@ const hoverWarning = $('hover-warning');
 const youtubeAutoInput = $<HTMLInputElement>('youtube-auto');
 const youtubeOriginalInput = $<HTMLInputElement>('youtube-original');
 const youtubeWarning = $('youtube-warning');
+const youtubeScaleSelect = $<HTMLSelectElement>('youtube-scale');
+const cardScaleSelect = $<HTMLSelectElement>('card-scale');
 
 /** После сохранения: service worker регистрирует content script; предупреждаем, если доступа ко всем сайтам нет. */
 async function syncHover(): Promise<void> {
@@ -448,6 +454,8 @@ async function save(auto: AutoFields, invalid: string[], permission: Promise<boo
     inputTargetLang: inputLangSelect.value,
     youtubeAuto: youtubeAutoInput.checked,
     youtubeShowOriginal: youtubeOriginalInput.checked,
+    subtitleScale: clampScale(Number(youtubeScaleSelect.value), SUBTITLE_SCALE),
+    cardScale: clampScale(Number(cardScaleSelect.value), CARD_SCALE),
   };
   await Promise.all([
     saveSettings(modelField.hidden ? { ...common, ...quality } : { ...common, ...quality, model: modelSelect.value }),
@@ -503,6 +511,10 @@ async function init(): Promise<void> {
   inputLangSelect.value = settings.inputTargetLang;
   youtubeAutoInput.checked = settings.youtubeAuto;
   youtubeOriginalInput.checked = settings.youtubeShowOriginal;
+  youtubeScaleSelect.replaceChildren(...scaleOptions(SUBTITLE_SCALE).map((v) => option(String(v), `${v} %`)));
+  youtubeScaleSelect.value = String(clampScale(settings.subtitleScale, SUBTITLE_SCALE));
+  cardScaleSelect.replaceChildren(...scaleOptions(CARD_SCALE).map((v) => option(String(v), `${v} %`)));
+  cardScaleSelect.value = String(clampScale(settings.cardScale, CARD_SCALE));
   defaultStyleSelect.replaceChildren(...STYLE_IDS.map((id) => option(id, STYLES[id].title)));
   defaultStyleSelect.value = settings.style;
   updateBatchHint();

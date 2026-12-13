@@ -7,12 +7,13 @@
 const CARD_CSS = `
 :host { all: initial; }
 .card {
-  box-sizing: border-box; max-width: min(440px, calc(100vw - 16px)); min-width: 220px;
+  box-sizing: border-box; max-width: min(calc(440px * var(--lmt-scale, 1)), calc(100vw - 16px));
+  min-width: min(calc(220px * var(--lmt-scale, 1)), calc(100vw - 16px));
   max-height: 50vh; overflow: auto; padding: 10px 12px; border-radius: 8px;
-  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: #1f2328; background: #fff;
+  font: calc(14px * var(--lmt-scale, 1))/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: #1f2328; background: #fff;
   border: 1px solid #d0d7de; box-shadow: 0 8px 24px rgba(31, 35, 40, 0.18);
 }
-.head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; color: #59636e; font-size: 12px; }
+.head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; color: #59636e; font-size: calc(12px * var(--lmt-scale, 1)); }
 .title { flex: 1; }
 .close {
   all: unset; cursor: pointer; width: 20px; height: 20px; line-height: 20px; text-align: center;
@@ -50,6 +51,8 @@ function applyStyles(root: ShadowRoot): void {
 export class SelectionCard {
   private host: HTMLElement | null = null;
   private textEl: HTMLElement | null = null;
+  private scale = 1;
+  private rect: DOMRect | null = null;
   private readonly onKey = (e: KeyboardEvent): void => {
     if (e.key === 'Escape') this.close();
   };
@@ -62,6 +65,21 @@ export class SelectionCard {
 
   get isOpen(): boolean {
     return this.host !== null;
+  }
+
+  /** Масштаб текста карточки, % (100 — 14 px). Открытая карточка меняется сразу. */
+  setScale(percent: number): void {
+    const scale = percent / 100;
+    if (!(scale > 0) || scale === this.scale) return;
+    this.scale = scale;
+    if (!this.host) return;
+    this.host.style.setProperty('--lmt-scale', String(scale));
+    this.place(this.rect);
+  }
+
+  /** Масштаб, % — для тестов. */
+  get scalePercent(): number {
+    return Math.round(this.scale * 100);
   }
 
   /** Показывает карточку под прямоугольником выделения (координаты окна). */
@@ -95,9 +113,11 @@ export class SelectionCard {
     root.append(card);
 
     Object.assign(host.style, { position: 'absolute', zIndex: '2147483647', left: '0px', top: '0px' });
+    host.style.setProperty('--lmt-scale', String(this.scale));
     document.documentElement.append(host);
     this.host = host;
     this.textEl = text;
+    this.rect = rect;
     this.place(rect);
 
     document.addEventListener('keydown', this.onKey, true);

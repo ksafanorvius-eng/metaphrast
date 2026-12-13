@@ -40,6 +40,7 @@ import {
 } from './input-translate';
 import { Toast } from './toast';
 import { findPlayer, pageVideoId } from '../youtube/player';
+import { scaleKeyDirection } from '../youtube/scale-keys';
 import { YoutubeSubtitles, type SubtitleDeps, type SubtitleOptions } from '../youtube/subtitles';
 import { DomWatcher, ViewportWatcher, analyzeMutations, isNearViewport, type VisibilityChange } from './observers';
 import { ID_ATTR, Renderer } from './renderer';
@@ -54,7 +55,7 @@ import {
   type SetupMessage,
   type WorkerToContent,
 } from '../shared/messages';
-import { isDisplayMode, isHoverKey, type DisplayMode } from '../shared/settings';
+import { CARD_SCALE, SUBTITLE_SCALE, clampScale, isDisplayMode, isHoverKey, stepScale, type DisplayMode } from '../shared/settings';
 import type { TranslationProgress } from '../shared/types';
 import { WorkTimer } from './work-timer';
 
@@ -310,13 +311,26 @@ function main(): void {
       console.warn(LOG, 'Субтитры:', setup.error);
       return;
     }
-    const stored = await chrome.storage.sync.get('youtubeShowOriginal');
+    const stored = await chrome.storage.sync.get(['youtubeShowOriginal', 'subtitleScale']);
     await subtitlesController().start({
       targetLang: setup.targetLang,
       maxBatchTokens: setup.maxBatchTokens,
       useContext: setup.useContext,
       showOriginal: stored['youtubeShowOriginal'] !== false,
+      scale: clampScale(stored['subtitleScale'], SUBTITLE_SCALE),
     });
+  }
+
+  /** «+» и «−», пока показан перевод субтитров: размер текста. YouTube эти нажатия не получает. */
+  function onScaleKey(event: KeyboardEvent): void {
+    if (!youtube?.isShowing) return;
+    const direction = scaleKeyDirection(event);
+    if (direction === 0) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const scale = stepScale(youtube.scale, direction, SUBTITLE_SCALE);
+    youtube.setScale(scale, true);
+    void chrome.storage.sync.set({ subtitleScale: scale }).catch((err: unknown) => console.warn(LOG, 'Размер субтитров:', err));
   }
 
   /** Страница видео: автоперевод субтитров включён в настройках или перевод уже идёт (переход к следующему видео). */
@@ -1031,7 +1045,18 @@ function main(): void {
     const mode = changes['displayMode']?.newValue;
     if (isDisplayMode(mode)) dom.quiet(() => renderer.setMode(mode));
     if ('hoverEnabled' in changes || 'hoverKey' in changes || 'targetLang' in changes) void applyHoverSettings();
+    if ('subtitleScale' in changes && youtube) {
+      const scale = clampScale(changes['subtitleScale']!.newValue, SUBTITLE_SCALE);
+      if (scale !== youtube.scale) youtube.setScale(scale, youtube.isShowing);
+    }
+    if ('cardScale' in changes) card.setScale(clampScale(changes['cardScale']!.newValue, CARD_SCALE));
   });
+  void chrome.storage.sync
+    .get('cardScale')
+    .then((stored) => card.setScale(clampScale(stored['cardScale'], CARD_SCALE)))
+    .catch((err: unknown) => console.warn(LOG, 'Размер карточки:', err));
+  // Окно, фаза перехвата: раньше обработчиков YouTube.
+  window.addEventListener('keydown', onScaleKey, true);
   void applyHoverSettings().catch((err: unknown) => console.warn(LOG, 'Настройки наведения:', err));
   // YouTube — SPA: переход к другому видео не перезагружает страницу.
   document.addEventListener('yt-navigate-finish', () => void maybeAutoSubtitles().catch((err: unknown) => console.warn(LOG, 'Субтитры:', err)));
@@ -1071,6 +1096,7 @@ function main(): void {
           maxBatchTokens: command.maxBatchTokens,
           useContext: command.useContext,
           showOriginal: command.showOriginal,
+          scale: clampScale(command.scale, SUBTITLE_SCALE),
         };
         subtitlesController()
           .start(options)
@@ -1101,6 +1127,7 @@ function main(): void {
         sendResponse(progress());
         return false;
       case 'lmt-translate-selection':
+        if (command.cardScale !== undefined) card.setScale(clampScale(command.cardScale, CARD_SCALE));
         translateSelection(command.targetLang, command.maxBatchTokens, command.selectionText).then(
           () => sendResponse(progress()),
           (err: unknown) => {

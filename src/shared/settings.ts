@@ -40,6 +40,10 @@ export interface Settings {
   youtubeAuto: boolean;
   /** Показывать строку оригинала над переводом субтитров. */
   youtubeShowOriginal: boolean;
+  /** Масштаб субтитров YouTube, % (SUBTITLE_SCALE). */
+  subtitleScale: number;
+  /** Масштаб карточки перевода выделенного текста, % (CARD_SCALE). */
+  cardScale: number;
 }
 
 /** Клавиша-модификатор для наведения — значения KeyboardEvent.key. */
@@ -79,7 +83,41 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   // Выключено: нужен доступ к youtube.com и скрипт перехвата на каждой странице YouTube.
   youtubeAuto: false,
   youtubeShowOriginal: true,
+  subtitleScale: 100,
+  cardScale: 100,
 };
+
+// ---------- Масштаб текста ----------
+
+export interface ScaleRange {
+  min: number;
+  max: number;
+  step: number;
+}
+
+/** Субтитры: 50–200 %, шаг 10 %. */
+export const SUBTITLE_SCALE: Readonly<ScaleRange> = { min: 50, max: 200, step: 10 };
+/** Карточка выделенного текста: 80–200 %, шаг 10 %. */
+export const CARD_SCALE: Readonly<ScaleRange> = { min: 80, max: 200, step: 10 };
+
+/** Масштаб в процентах в пределах диапазона, кратный шагу; не число — 100 %. */
+export function clampScale(value: unknown, range: ScaleRange): number {
+  const n = typeof value === 'number' && Number.isFinite(value) ? value : 100;
+  const stepped = Math.round(n / range.step) * range.step;
+  return Math.min(range.max, Math.max(range.min, stepped));
+}
+
+/** Масштаб на шаг больше (direction 1) или меньше (-1). */
+export function stepScale(value: unknown, direction: 1 | -1, range: ScaleRange): number {
+  return clampScale(clampScale(value, range) + direction * range.step, range);
+}
+
+/** Все значения диапазона — для списков в настройках. */
+export function scaleOptions(range: ScaleRange): number[] {
+  const values: number[] = [];
+  for (let v = range.min; v <= range.max; v += range.step) values.push(v);
+  return values;
+}
 
 export const MAX_CONCURRENCY = 4;
 

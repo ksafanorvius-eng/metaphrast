@@ -216,6 +216,8 @@ export interface ContentSelectionMessage {
   targetLang: string;
   maxBatchTokens: number;
   selectionText?: string;
+  /** Масштаб карточки, % (настройка cardScale). */
+  cardScale?: number;
 }
 
 export interface ContentShowOriginalMessage {
@@ -246,6 +248,8 @@ export interface ContentSubtitlesMessage {
   maxBatchTokens: number;
   useContext: boolean;
   showOriginal: boolean;
+  /** Масштаб текста субтитров, % (настройка subtitleScale). */
+  scale?: number;
 }
 
 /** Текст страницы для поиска имён: исходные тексты блоков по порядку (ответ — PageText). */

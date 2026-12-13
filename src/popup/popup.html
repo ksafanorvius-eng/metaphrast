@@ -30,6 +30,9 @@
     .terms { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
     .terms-status { color: #59636e; flex: 1; min-width: 120px; }
     .muted { color: #59636e; }
+    .subs-scale { display: flex; align-items: center; gap: 4px; }
+    .subs-scale button { padding: 2px 8px; }
+    #subs-scale-value { min-width: 44px; text-align: center; }
     #hover-hint { margin-bottom: 10px; }
     [hidden] { display: none !important; }
   </style>
@@ -88,6 +91,11 @@
   <div id="subs-block" class="terms" hidden>
     <button id="subs" type="button">Перевести субтитры</button>
     <span id="subs-status" class="terms-status"></span>
+    <span class="subs-scale" title="Размер субтитров. На странице видео — клавиши «+» и «−»">
+      <button id="subs-smaller" type="button" aria-label="Мельче">A−</button>
+      <span id="subs-scale-value">100 %</span>
+      <button id="subs-larger" type="button" aria-label="Крупнее">A+</button>
+    </span>
   </div>
 
   <div id="terms-block" class="terms" hidden>

@@ -2,7 +2,17 @@ import { BUILD_ID } from '../shared/build';
 import { LANGUAGES, STYLES, STYLE_IDS, isStyleId } from '@lm-translate/core';
 import { sendToBackground, type ProgressMessage, type TermsStatusMessage } from '../shared/messages';
 import type { SubtitleStatus } from '../shared/types';
-import { getSettings, isDisplayMode, saveSettings, siteOf, styleFor, withSiteStyle } from '../shared/settings';
+import {
+  SUBTITLE_SCALE,
+  clampScale,
+  getSettings,
+  isDisplayMode,
+  saveSettings,
+  siteOf,
+  stepScale,
+  styleFor,
+  withSiteStyle,
+} from '../shared/settings';
 import type { ConnectionStatus } from '../shared/types';
 import { progressText } from './progress-text';
 
@@ -43,6 +53,23 @@ const termsStatusText = $('terms-status');
 const subsBlock = $('subs-block');
 const subsButton = $<HTMLButtonElement>('subs');
 const subsStatusText = $('subs-status');
+const subsScaleValue = $('subs-scale-value');
+const subsSmaller = $<HTMLButtonElement>('subs-smaller');
+const subsLarger = $<HTMLButtonElement>('subs-larger');
+/** Размер субтитров, %: content script применяет его сразу (следит за subtitleScale в chrome.storage). */
+let subtitleScale = 100;
+
+function showSubtitleScale(): void {
+  subsScaleValue.textContent = `${subtitleScale} %`;
+  subsSmaller.disabled = subtitleScale <= SUBTITLE_SCALE.min;
+  subsLarger.disabled = subtitleScale >= SUBTITLE_SCALE.max;
+}
+
+function changeSubtitleScale(direction: 1 | -1): void {
+  subtitleScale = stepScale(subtitleScale, direction, SUBTITLE_SCALE);
+  showSubtitleScale();
+  void saveSettings({ subtitleScale });
+}
 /** Страница видео YouTube — кнопка субтитров видна и до первого перевода (content script ещё не внедрён). */
 let youtubeVideo = false;
 let subsActive = false;
@@ -258,6 +285,8 @@ async function init(): Promise<void> {
   inputLangSelect.replaceChildren(...LANGUAGES.map((l) => option(l.code, l.ruName)));
   inputLangSelect.value = settings.inputTargetLang;
   modeSelect.value = settings.displayMode;
+  subtitleScale = clampScale(settings.subtitleScale, SUBTITLE_SCALE);
+  showSubtitleScale();
   void showShortcuts();
   if (settings.hoverEnabled) {
     const keyName = settings.hoverKey === 'Control' ? 'Ctrl' : settings.hoverKey;
@@ -306,6 +335,8 @@ stopButton.addEventListener('click', () => void stop());
 refreshButton.addEventListener('click', () => void refreshStatus());
 termsButton.addEventListener('click', () => void toggleTerms());
 subsButton.addEventListener('click', () => void toggleSubtitles());
+subsSmaller.addEventListener('click', () => changeSubtitleScale(-1));
+subsLarger.addEventListener('click', () => changeSubtitleScale(1));
 $('open-options').addEventListener('click', () => void chrome.runtime.openOptionsPage());
 
 void init();

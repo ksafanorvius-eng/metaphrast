@@ -44,6 +44,8 @@ export interface SubtitleOptions {
   maxBatchTokens: number;
   useContext: boolean;
   showOriginal: boolean;
+  /** Масштаб текста, % (100 — как субтитры YouTube). */
+  scale?: number;
 }
 
 /** Предложения от текущего момента и на столько вперёд переводятся первыми. */
@@ -121,6 +123,7 @@ export class YoutubeSubtitles {
     this.options = options;
     this.active = true;
     this.overlay?.setShowOriginal(options.showOriginal);
+    this.overlay?.setScale((options.scale ?? 100) / 100);
     const player = findPlayer(this.win.document);
     if (!player) {
       this.fail('На странице нет плеера YouTube.');
@@ -159,6 +162,23 @@ export class YoutubeSubtitles {
     this.resetTrack();
     this.setState('idle');
     this.errorText = null;
+  }
+
+  /** Масштаб текста, %: применяется сразу. badge — показать подсказку с новым размером. */
+  setScale(percent: number, badge = false): void {
+    if (this.options) this.options = { ...this.options, scale: percent };
+    this.overlay?.setScale(percent / 100);
+    if (badge) this.overlay?.flashBadge(`Размер субтитров: ${percent} %`);
+  }
+
+  /** Масштаб текста сейчас, %. */
+  get scale(): number {
+    return this.options?.scale ?? 100;
+  }
+
+  /** Перевод показан поверх плеера (есть дорожка и две строки). */
+  get isShowing(): boolean {
+    return this.active && this.overlay !== null;
   }
 
   /** Пачка этого модуля? */
@@ -345,6 +365,7 @@ export class YoutubeSubtitles {
     this.video = findVideo(player);
     this.overlay = new SubtitleOverlay(player);
     this.overlay.setShowOriginal(this.options?.showOriginal ?? true);
+    this.overlay.setScale((this.options?.scale ?? 100) / 100);
     hideNativeCaptions(player, true);
     for (const type of ['timeupdate', 'seeked', 'pause']) this.video?.addEventListener(type, this.onTime);
     this.video?.addEventListener('seeked', this.onSeek);

@@ -137,14 +137,27 @@
       (если что-то выделено — только выделенное). Ctrl+Z возвращает исходный текст.</div>
   </div>
 
+  <div class="field">
+    <label for="card-scale">Размер текста карточки перевода</label>
+    <select id="card-scale" style="width: auto"></select>
+    <div class="hint">Карточка с переводом выделенного текста (контекстное меню, Alt+T). 100 % — 14 px.
+      Переводы на самой странице берут её шрифт и увеличиваются вместе со страницей (Ctrl + колёсико).</div>
+  </div>
+
   <h2>YouTube</h2>
 
   <div class="field">
     <label class="check"><input id="youtube-auto" type="checkbox"> Переводить субтитры на всех видео автоматически</label>
     <label class="check"><input id="youtube-original" type="checkbox"> Показывать оригинал над переводом</label>
+    <div class="inline" style="align-items: center; margin-top: 6px">
+      <span>Размер субтитров:</span>
+      <select id="youtube-scale" style="width: auto" aria-label="Размер субтитров"></select>
+    </div>
     <div class="hint">Субтитры переводятся второй строкой внизу плеера; перевод видео сохраняется, и при повторном просмотре
       появляется сразу. Без автоматического режима — кнопка «Перевести субтитры» в окне расширения на странице видео.
-      Для автоматического режима нужен доступ к youtube.com — Chrome спросит разрешение при сохранении.</div>
+      Для автоматического режима нужен доступ к youtube.com — Chrome спросит разрешение при сохранении.
+      Размер меняется и на странице видео: клавиши «+» и «−», пока показан перевод, или кнопки «A−»/«A+» в окне
+      расширения. Длинная реплика уменьшается сама, чтобы поместиться в плеер.</div>
     <div id="youtube-warning" class="result fail" hidden></div>
   </div>
 

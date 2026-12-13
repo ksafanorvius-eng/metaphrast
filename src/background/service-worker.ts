@@ -290,6 +290,7 @@ async function subtitles(tabId: number, action: 'start' | 'stop'): Promise<Progr
       maxBatchTokens: setup.maxBatchTokens,
       useContext: setup.settings.useContext,
       showOriginal: setup.settings.youtubeShowOriginal,
+      scale: setup.settings.subtitleScale,
     });
     return progressReply(progress);
   } catch (err) {
@@ -372,6 +373,7 @@ async function translateSelection(tabId: number, selectionText?: string): Promis
       type: 'lmt-translate-selection',
       targetLang: setup.settings.targetLang,
       maxBatchTokens: setup.maxBatchTokens,
+      cardScale: setup.settings.cardScale,
       ...(selectionText ? { selectionText } : {}),
     });
     return progressReply(progress);
