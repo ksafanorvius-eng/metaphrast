@@ -5,6 +5,7 @@
  */
 import {
   buildSentences,
+  chooseSourceTrack,
   isAlreadyInLanguage,
   makeBatches,
   normalizeLangCode,
@@ -13,7 +14,9 @@ import {
   pickBackground,
   sentenceAt,
   stripMarkers,
+  trackOfUrl,
   trackSignature,
+  trackUrl,
   withoutTlang,
   type BatchItem,
   type Sentence,
@@ -23,7 +26,7 @@ import type { Priority } from '../shared/messages';
 import type { SubtitleState, SubtitleStatus } from '../shared/types';
 import { SubtitleOverlay } from './overlay';
 import { findPlayer, findVideo, hideNativeCaptions, pageVideoId, requestCaptions } from './player';
-import { CONTENT_SOURCE, isHookMessage, isHookReady, type HookMessage } from './protocol';
+import { CONTENT_SOURCE, hookTracks, isHookMessage, isHookReady, type HookMessage } from './protocol';
 
 export interface SubtitleDeps {
   /** Отправить пачку предложений; ответы придут в onPart / onBatchClosed. Возвращает id пачки. */
@@ -234,9 +237,16 @@ export class YoutubeSubtitles {
     if (!info) return;
     const pageId = pageVideoId(this.win.location.href);
     if (pageId !== null && info.videoId !== pageId) return; // дорожка не этого видео
+    if (!this.options) return;
     let body = message.body;
-    if (info.tlang) {
-      // Пользователь включил автоперевод YouTube — переводим оригинал.
+    // Плеер выбрал перевод YouTube: автоперевод (tlang) или автоматическую дорожку на языке интерфейса
+    // (variant=timing-optimized) — переводим оригинал, тот же запрос с тем же токеном.
+    const captured = trackOfUrl(message.url);
+    const source = chooseSourceTrack(captured, hookTracks(message), this.options.targetLang);
+    if (source !== captured) {
+      body = await this.deps.fetchText(trackUrl(message.url, source));
+      info = { ...info, lang: source.lang, kind: source.kind, tlang: '' };
+    } else if (info.tlang) {
       body = await this.deps.fetchText(withoutTlang(message.url));
       info = { ...info, tlang: '' };
     }

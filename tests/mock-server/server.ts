@@ -7,7 +7,7 @@
  *                                поиск имён (json_schema «terms») — слова с заглавной буквы из текста;
  *                                поддерживает stream: true, задержку, потерю меток и ошибку 500
  * - GET  /fixtures/<файл>      → тестовые страницы из tests/fixtures
- * - GET  /api/timedtext?v=…    → дорожка субтитров tests/fixtures/youtube/<v>.json, как у YouTube:
+ * - GET  /api/timedtext?v=…    → дорожка субтитров tests/fixtures/youtube/<v>.<lang>.json или <v>.json, как у YouTube:
  *                                без параметра pot — пустой ответ
  *
  * Каждый запрос к модели записывается в `requests`: когда начался, чем закончился, оборвал ли его клиент.
@@ -204,7 +204,10 @@ export async function startMockServer(port = 0, overrides: Partial<MockConfig> =
     const id = url.searchParams.get('v') ?? '';
     let body = '';
     if (url.searchParams.get('pot') && /^[\w-]+$/.test(id)) {
-      body = await readFile(join(FIXTURES, 'youtube', `${id}.json`), 'utf8').catch(() => '');
+      // Дорожка на конкретном языке (<v>.<lang>.json), иначе общая (<v>.json).
+      const lang = url.searchParams.get('lang') ?? '';
+      const own = /^[\w-]+$/.test(lang) ? await readFile(join(FIXTURES, 'youtube', `${id}.${lang}.json`), 'utf8').catch(() => null) : null;
+      body = own ?? (await readFile(join(FIXTURES, 'youtube', `${id}.json`), 'utf8').catch(() => ''));
     }
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }).end(body);
   }

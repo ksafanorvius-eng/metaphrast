@@ -760,6 +760,9 @@ chrome.runtime.onConnect.addListener((port) => {
     intake = intake.then(() => handlePortMessage(port, message)).catch((err: unknown) => console.error(LOG, err));
   });
   port.onDisconnect.addListener(() => {
+    // Страница ушла в кэш истории (bfcache) или закрылась: причина в lastError, прочитать — иначе
+    // Chrome пишет «Unchecked runtime.lastError» на странице ошибок расширения.
+    void chrome.runtime.lastError;
     ports.delete(port);
     queue.cancelOwner(port);
   });

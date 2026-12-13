@@ -1,0 +1,49 @@
+{
+ "events": [
+  {
+   "tStartMs": 0,
+   "dDurationMs": 4000,
+   "segs": [
+    {
+     "utf8": "Original English line 0, about the bridge."
+    }
+   ]
+  },
+  {
+   "tStartMs": 5000,
+   "dDurationMs": 4000,
+   "segs": [
+    {
+     "utf8": "Original English line 1, about the bridge."
+    }
+   ]
+  },
+  {
+   "tStartMs": 10000,
+   "dDurationMs": 4000,
+   "segs": [
+    {
+     "utf8": "Original English line 2, about the bridge."
+    }
+   ]
+  },
+  {
+   "tStartMs": 15000,
+   "dDurationMs": 4000,
+   "segs": [
+    {
+     "utf8": "Original English line 3, about the bridge."
+    }
+   ]
+  },
+  {
+   "tStartMs": 20000,
+   "dDurationMs": 4000,
+   "segs": [
+    {
+     "utf8": "Original English line 4, about the bridge."
+    }
+   ]
+  }
+ ]
+}

@@ -57,8 +57,12 @@
     function loadCaptions() {
       const id = videoId();
       const asr = id.startsWith('asr');
-      const url = `/api/timedtext?v=${id}&lang=en${asr ? '&kind=asr' : ''}&fmt=json3&pot=TOKEN`;
-      if (asr) {
+      // autoru*: интерфейс YouTube на русском — плеер сам выбирает русскую автоматическую дорожку (перевод YouTube).
+      const autoRu = id.startsWith('autoru');
+      const url = autoRu
+        ? `/api/timedtext?v=${id}&kind=asr&lang=ru&variant=timing-optimized&fmt=json3&pot=TOKEN`
+        : `/api/timedtext?v=${id}&lang=en${asr ? '&kind=asr' : ''}&fmt=json3&pot=TOKEN`;
+      if (asr || autoRu) {
         const xhr = new XMLHttpRequest();
         xhr.open('GET', url);
         xhr.send();
@@ -66,6 +70,19 @@
         fetch(url).then((r) => r.text());
       }
     }
+
+    /** Как getPlayerResponse() плеера YouTube: список дорожек (только у autoru*, у остальных — как раньше, без него). */
+    document.getElementById('movie_player').getPlayerResponse = () => {
+      const id = videoId();
+      if (!id.startsWith('autoru')) return undefined;
+      return {
+        videoDetails: { videoId: id },
+        captions: { playerCaptionsTracklistRenderer: { captionTracks: [
+          { baseUrl: `/api/timedtext?v=${id}&caps=asr&kind=asr&lang=en&variant=unified`, languageCode: 'en', kind: 'asr' },
+          { baseUrl: `/api/timedtext?v=${id}&caps=asr&kind=asr&lang=ru&variant=timing-optimized`, languageCode: 'ru', kind: 'asr' },
+        ] } },
+      };
+    };
 
     cc.addEventListener('click', () => {
       if (cc.getAttribute('aria-disabled') === 'true') return;

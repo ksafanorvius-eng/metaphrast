@@ -7,11 +7,36 @@
  * в памяти страницы, чтобы content script, загруженный позже, мог попросить их ещё раз (replay).
  * Скрипт ничего не отправляет по сети и не меняет ответы плеера.
  */
+import type { CaptionTrack } from '@lm-translate/core';
 import { HOOK_SOURCE, CONTENT_SOURCE, isCaptionUrl, type HookMessage, type HookReadyMessage } from './protocol';
+
+interface PlayerResponse {
+  videoDetails?: { videoId?: string };
+  captions?: { playerCaptionsTracklistRenderer?: { captionTracks?: { baseUrl?: string; languageCode?: string; kind?: string }[] } };
+}
 
 declare global {
   interface Window {
     __lmtYoutubeHook?: boolean;
+    ytInitialPlayerResponse?: PlayerResponse;
+  }
+}
+
+/** Список дорожек видео из плеера YouTube (getPlayerResponse) или из данных первой загрузки страницы. */
+function playerTracks(videoId: string): CaptionTrack[] | undefined {
+  try {
+    const player = document.getElementById('movie_player') as (HTMLElement & { getPlayerResponse?: () => PlayerResponse }) | null;
+    const responses = [player?.getPlayerResponse?.(), window.ytInitialPlayerResponse];
+    const response = responses.find((r) => r?.videoDetails?.videoId === videoId);
+    const list = response?.captions?.playerCaptionsTracklistRenderer?.captionTracks;
+    if (!Array.isArray(list)) return undefined;
+    return list.map((t) => ({
+      lang: String(t.languageCode ?? ''),
+      kind: String(t.kind ?? ''),
+      variant: t.baseUrl ? (new URL(t.baseUrl, location.href).searchParams.get('variant') ?? '') : '',
+    }));
+  } catch {
+    return undefined;
   }
 }
 
@@ -24,7 +49,14 @@ const KEEP = 5;
   const captured: HookMessage[] = [];
 
   const send = (url: string, body: string): void => {
-    const message: HookMessage = { source: HOOK_SOURCE, type: 'timedtext', url, body };
+    let videoId = '';
+    try {
+      videoId = new URL(url, location.href).searchParams.get('v') ?? '';
+    } catch {
+      // адрес без v — дорожек не будет
+    }
+    const tracks = playerTracks(videoId);
+    const message: HookMessage = { source: HOOK_SOURCE, type: 'timedtext', url, body, ...(tracks ? { tracks } : {}) };
     captured.push(message);
     if (captured.length > KEEP) captured.shift();
     window.postMessage(message, location.origin);

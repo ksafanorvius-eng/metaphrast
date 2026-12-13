@@ -185,6 +185,68 @@ export function withoutTlang(url: string): string {
   return parsed.toString();
 }
 
+/**
+ * Дорожка субтитров из списка плеера. variant — параметр адреса YouTube: 'unified' (или пусто) у дорожки
+ * на языке речи, 'timing-optimized' — у автоматических дорожек на других языках (машинный перевод YouTube).
+ */
+export interface CaptionTrack {
+  lang: string;
+  kind: string;
+  variant: string;
+}
+
+const sameLang = (a: string, b: string): boolean => a.toLowerCase().split('-')[0] === b.toLowerCase().split('-')[0];
+
+/** Дорожка — машинный перевод YouTube (автоматическая не на языке речи)? */
+export function isTranslatedTrack(track: CaptionTrack): boolean {
+  return track.kind === 'asr' && track.variant !== '' && track.variant !== 'unified';
+}
+
+/** Язык речи видео: язык автоматической дорожки-оригинала; '' — не известен. */
+export function spokenLanguage(tracks: readonly CaptionTrack[]): string {
+  return tracks.find((t) => t.kind === 'asr' && !isTranslatedTrack(t))?.lang ?? '';
+}
+
+/**
+ * Какую дорожку переводить. Плеер может выбрать автоперевод YouTube (tlang) или автоматическую дорожку
+ * на языке интерфейса (variant=timing-optimized) — тогда берём оригинал: ручные субтитры на языке речи,
+ * иначе автоматические на языке речи, иначе любые ручные не на целевом языке.
+ * Возвращает пойманную дорожку (без tlang), если она и есть оригинал или выбрать не из чего.
+ */
+export function chooseSourceTrack(captured: CaptionTrack, tracks: readonly CaptionTrack[], targetLang: string): CaptionTrack {
+  if (!isTranslatedTrack(captured) && !sameLang(captured.lang, targetLang)) return captured;
+  const spoken = spokenLanguage(tracks);
+  const manual = tracks.filter((t) => t.kind === '');
+  const pick =
+    (spoken && manual.find((t) => sameLang(t.lang, spoken))) ||
+    tracks.find((t) => t.kind === 'asr' && !isTranslatedTrack(t)) ||
+    manual.find((t) => !sameLang(t.lang, targetLang));
+  return pick ?? captured;
+}
+
+/** Адрес другой дорожки того же видео: меняются язык, вид и variant, автоперевод убирается; токен и остальное — те же. */
+export function trackUrl(url: string, track: CaptionTrack): string {
+  const parsed = new URL(url, 'https://www.youtube.com');
+  parsed.searchParams.delete('tlang');
+  parsed.searchParams.set('lang', track.lang);
+  if (track.kind) parsed.searchParams.set('kind', track.kind);
+  else parsed.searchParams.delete('kind');
+  if (track.variant) parsed.searchParams.set('variant', track.variant);
+  else parsed.searchParams.delete('variant');
+  parsed.searchParams.delete('name');
+  return parsed.toString();
+}
+
+/** Дорожка из адреса запроса плеера. */
+export function trackOfUrl(url: string): CaptionTrack {
+  const parsed = new URL(url, 'https://www.youtube.com');
+  return {
+    lang: parsed.searchParams.get('lang') ?? '',
+    kind: parsed.searchParams.get('kind') ?? '',
+    variant: parsed.searchParams.get('variant') ?? '',
+  };
+}
+
 /** FNV-1a: короткая подпись текста (не для защиты — чтобы заметить, что дорожка изменилась). */
 function fnv1a(text: string): string {
   let hash = 0x811c9dc5;

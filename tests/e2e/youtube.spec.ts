@@ -168,3 +168,16 @@ test.describe('автоматический режим', () => {
     await expect(lines(page).translation).toHaveText('[RU] Second video, line 0, about the harbor.', { timeout: 15_000 });
   });
 });
+
+test.describe('интерфейс YouTube на русском', () => {
+  test.use({ fixture: 'youtube/watch.html?v=autoru1' });
+
+  test('плеер выбрал русскую автоматическую дорожку (перевод YouTube) — переводится английский оригинал', async ({ harness }) => {
+    const { page, server } = harness;
+    await startSubtitles(harness);
+    await expect(lines(page).original).toHaveText('Original English line 0, about the bridge.');
+    await expect(lines(page).translation).toHaveText('[RU] Original English line 0, about the bridge.');
+    expect(server.requests[0]!.input).not.toContain('Машинный перевод');
+    await waitFor(async () => (await subtitlesStatus(harness))?.state === 'done', 15_000, 'перевод дорожки');
+  });
+});

@@ -581,6 +581,7 @@ function main(): void {
    * Состояние пачек хранится здесь, поэтому переподключаемся и отправляем незавершённое заново.
    */
   function onPortDisconnect(): void {
+    void chrome.runtime.lastError; // bfcache или перезапуск service worker — см. service worker
     port = null;
     // Ответа на setup уже не будет: наведение покажет ошибку, следующее нажатие переподключится.
     const waiters = setupWaiters;

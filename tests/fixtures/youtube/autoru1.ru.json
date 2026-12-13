@@ -1,0 +1,49 @@
+{
+ "events": [
+  {
+   "tStartMs": 0,
+   "dDurationMs": 4000,
+   "segs": [
+    {
+     "utf8": "Машинный перевод YouTube, строка 0, про мост."
+    }
+   ]
+  },
+  {
+   "tStartMs": 5000,
+   "dDurationMs": 4000,
+   "segs": [
+    {
+     "utf8": "Машинный перевод YouTube, строка 1, про мост."
+    }
+   ]
+  },
+  {
+   "tStartMs": 10000,
+   "dDurationMs": 4000,
+   "segs": [
+    {
+     "utf8": "Машинный перевод YouTube, строка 2, про мост."
+    }
+   ]
+  },
+  {
+   "tStartMs": 15000,
+   "dDurationMs": 4000,
+   "segs": [
+    {
+     "utf8": "Машинный перевод YouTube, строка 3, про мост."
+    }
+   ]
+  },
+  {
+   "tStartMs": 20000,
+   "dDurationMs": 4000,
+   "segs": [
+    {
+     "utf8": "Машинный перевод YouTube, строка 4, про мост."
+    }
+   ]
+  }
+ ]
+}
