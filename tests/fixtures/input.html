@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Поля ввода — тестовая страница</title>
+  <style>
+    body { font: 16px/1.5 sans-serif; max-width: 640px; margin: 2em auto; }
+    textarea, input, [contenteditable] { display: block; width: 100%; margin: 8px 0; font: inherit; }
+    [contenteditable] { border: 1px solid #ccc; min-height: 3em; padding: 4px; }
+  </style>
+</head>
+<body>
+  <!-- Поля для теста перевода вводимого текста (ROADMAP шаг 4). Счётчик событий input — как у сайта на React. -->
+  <h1 id="title">Обратная связь</h1>
+  <p id="about">Напишите нам сообщение: мы ответим в течение дня.</p>
+  <textarea id="message" rows="5"></textarea>
+  <input id="subject" type="text">
+  <input id="password" type="password">
+  <div id="editor" contenteditable="true"></div>
+  <div id="shadow-host"></div>
+  <p>Событий input: <span id="input-count">0</span></p>
+  <script>
+    let count = 0;
+    document.addEventListener('input', () => (document.getElementById('input-count').textContent = String(++count)), true);
+    const root = document.getElementById('shadow-host').attachShadow({ mode: 'open' });
+    const inner = document.createElement('input');
+    inner.id = 'shadow-input';
+    inner.type = 'text';
+    root.append(inner);
+  </script>
+</body>
+</html>

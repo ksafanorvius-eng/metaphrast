@@ -30,6 +30,19 @@ export interface Settings {
   style: StyleId;
   /** Стиль, выбранный для сайта в popup: домен → стиль. */
   siteStyles: Record<string, StyleId>;
+  /** Перевод абзаца при наведении с зажатой клавишей (ROADMAP шаг 4). */
+  hoverEnabled: boolean;
+  /** Клавиша для перевода при наведении. */
+  hoverKey: HoverKey;
+  /** На какой язык переводить текст в поле ввода (горячая клавиша translate-input). */
+  inputTargetLang: string;
+}
+
+/** Клавиша-модификатор для наведения — значения KeyboardEvent.key. */
+export type HoverKey = 'Alt' | 'Control' | 'Shift';
+
+export function isHoverKey(value: unknown): value is HoverKey {
+  return value === 'Alt' || value === 'Control' || value === 'Shift';
 }
 
 export type DisplayMode = 'replace' | 'dual';
@@ -55,6 +68,10 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   useContext: true,
   style: 'normal',
   siteStyles: {},
+  // Выключено: наведению нужен content script на всех страницах, а значит доступ ко всем сайтам.
+  hoverEnabled: false,
+  hoverKey: 'Alt',
+  inputTargetLang: 'en',
 };
 
 export const MAX_CONCURRENCY = 4;

@@ -112,6 +112,31 @@
       Для отдельного сайта стиль выбирается в окне расширения.</div>
   </div>
 
+  <h2>Наведение и ввод</h2>
+
+  <div class="field">
+    <label class="check"><input id="hover-enabled" type="checkbox"> Переводить абзац при наведении с зажатой клавишей</label>
+    <div class="inline" style="align-items: center; margin-top: 6px">
+      <span>Клавиша:</span>
+      <select id="hover-key" style="width: auto">
+        <option value="Alt">Alt</option>
+        <option value="Control">Ctrl</option>
+        <option value="Shift">Shift</option>
+      </select>
+    </div>
+    <div class="hint">Курсор над абзацем при зажатой клавише — перевод появляется под абзацем. Новое нажатие клавиши
+      над переведённым абзацем убирает перевод. Расширению нужен доступ ко всем сайтам — Chrome спросит
+      разрешение при сохранении; без него наведение работает только на вкладках, где вы уже нажимали «Перевести».</div>
+    <div id="hover-warning" class="result fail" hidden></div>
+  </div>
+
+  <div class="field">
+    <label for="input-lang">Вводимый текст переводить на</label>
+    <select id="input-lang"></select>
+    <div class="hint">Курсор в поле ввода и <kbd id="input-shortcut-hint">Alt+I</kbd> — текст заменяется переводом
+      (если что-то выделено — только выделенное). Ctrl+Z возвращает исходный текст.</div>
+  </div>
+
   <h2>Автоперевод</h2>
 
   <div class="field">
@@ -154,6 +179,7 @@
   <h2>Горячая клавиша</h2>
   <div class="field">
     <div>Перевести страницу / показать оригинал: <kbd id="shortcut">Alt+T</kbd></div>
+    <div>Перевести текст в поле ввода: <kbd id="input-shortcut">Alt+I</kbd></div>
     <div class="hint">Изменить: <a id="open-shortcuts" href="#">chrome://extensions/shortcuts</a></div>
   </div>
 

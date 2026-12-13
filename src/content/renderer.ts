@@ -47,6 +47,15 @@ interface Entry {
   shown: Shown;
   /** Элемент с переводом в режиме «оригинал + перевод». */
   box: HTMLElement | null;
+  /**
+   * Всегда «оригинал + перевод», при любом режиме страницы (перевод при наведении). Такой блок
+   * показывает перевод и тогда, когда остальная страница показана в оригинале.
+   */
+  dual: boolean;
+}
+
+export interface RegisterOptions {
+  dual?: boolean;
 }
 
 export interface RendererStats {
@@ -81,7 +90,7 @@ export class Renderer {
   }
 
   /** Берёт блок под управление: присваивает id и запоминает исходную структуру. */
-  register(el: HTMLElement, segment: Segment): string {
+  register(el: HTMLElement, segment: Segment, options: RegisterOptions = {}): string {
     const id = String(this.nextId++);
     el.setAttribute(ID_ATTR, id);
     this.entries.set(id, {
@@ -94,8 +103,22 @@ export class Renderer {
       unwrapped: false,
       shown: 'original',
       box: null,
+      dual: options.dual === true,
     });
     return id;
+  }
+
+  /** Блок показывает перевод всегда под собой (перевод при наведении). */
+  isDual(id: string): boolean {
+    return this.entries.get(id)?.dual === true;
+  }
+
+  /** id блока, к которому относится узел: сам блок или его перевод рядом («оригинал + перевод»). */
+  idAt(node: Node): string | null {
+    for (const [id, entry] of this.entries) {
+      if (entry.el.contains(node) || entry.box?.contains(node)) return id;
+    }
+    return null;
   }
 
   has(id: string): boolean {
@@ -137,7 +160,7 @@ export class Renderer {
     entry.plain = plain;
     entry.state = 'translated';
     clearPending(entry.el);
-    if (!this.showingOriginalFlag) this.render(entry);
+    if (!this.showingOriginalFlag || entry.dual) this.render(entry);
   }
 
   markFailed(id: string): void {
@@ -260,7 +283,7 @@ export class Renderer {
   private render(entry: Entry): void {
     this.rewrap(entry);
     if (entry.unwrapped) return;
-    if (this.modeValue === 'dual') this.renderDual(entry);
+    if (this.modeValue === 'dual' || entry.dual) this.renderDual(entry);
     else this.renderReplace(entry);
   }
 

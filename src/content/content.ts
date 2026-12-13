@@ -6,11 +6,16 @@
  * приоритетом, остальные — с низким. При прокрутке приоритет ещё не начатых пачек меняется.
  * Пока перевод включён, новые блоки (ленты, SPA) находит MutationObserver и переводит сам;
  * блок, который сайт перерисовал, переводится заново — обычно прямо из кэша.
+ *
+ * ROADMAP шаг 4: перевод абзаца при наведении с зажатой клавишей (тогда скрипт загружается на всех
+ * страницах заранее и до первого перевода только слушает клавишу) и перевод текста в поле ввода.
  */
 import {
   PartsAssembler,
   UNKNOWN_LANG,
+  getLanguage,
   hasLetters,
+  isAlreadyInLanguage,
   isChinese,
   makeBatches,
   normalizeLangCode,
@@ -20,7 +25,20 @@ import {
   type BatchItem,
 } from '@lm-translate/core';
 import { BlockOrder } from './block-order';
-import { collectBlocks, isExcluded, wrapRun } from './collector';
+import { collectBlocks, findBlockAt, isExcluded, previousBlockTexts, unwrapRun, wrapRun } from './collector';
+import { HoverTranslator } from './hover';
+import {
+  deepActiveElement,
+  editableField,
+  isUnchanged,
+  joinLines,
+  readField,
+  replaceFieldText,
+  splitLines,
+  type EditableField,
+  type FieldText,
+} from './input-translate';
+import { Toast } from './toast';
 import { DomWatcher, ViewportWatcher, analyzeMutations, isNearViewport, type VisibilityChange } from './observers';
 import { ID_ATTR, Renderer } from './renderer';
 import { SelectionCard } from './selection-card';
@@ -31,9 +49,10 @@ import {
   type ContentToWorker,
   type PageText,
   type Priority,
+  type SetupMessage,
   type WorkerToContent,
 } from '../shared/messages';
-import { isDisplayMode, type DisplayMode } from '../shared/settings';
+import { isDisplayMode, isHoverKey, type DisplayMode } from '../shared/settings';
 import type { TranslationProgress } from '../shared/types';
 import { WorkTimer } from './work-timer';
 
@@ -90,7 +109,26 @@ interface BatchState {
   background?: string;
   /** Пачка перевода выделенного: номер задания (SelectionJob.seq). */
   selection?: number;
+  /** Пачка перевода поля ввода: номер задания (InputJob.seq). */
+  input?: number;
 }
+
+/** Перевод текста в поле ввода: строки поля и их переводы по мере готовности. */
+interface InputJob {
+  seq: number;
+  field: EditableField;
+  read: FieldText;
+  lines: string[];
+  /** Отступ в начале строки: переводится текст без него, отступ возвращается на место. */
+  indents: Map<number, string>;
+  translated: Map<number, string>;
+  assembler: PartsAssembler;
+  batchIds: Set<string>;
+  error: string | null;
+}
+
+/** Сколько ждать ответа service worker на setup (перевод при наведении). */
+const SETUP_TIMEOUT_MS = 15_000;
 
 /** «Перевести выделенное»: абзацы выделения и их переводы по мере готовности. */
 interface SelectionJob {
@@ -135,6 +173,18 @@ function main(): void {
   let active = false;
 
   card.onClose = () => (selectionJob = null);
+  const toast = new Toast();
+  let inputJob: InputJob | null = null;
+  let inputSeq = 0;
+  /** Блоки, переведённые наведением (перевод под абзацем; убирается новым нажатием клавиши). */
+  const hoverIds = new Set<string>();
+  /** Целевой язык из настроек — для быстрой проверки блока под курсором до запроса к service worker. */
+  let settingsTargetLang: string | null = null;
+  let setupWaiters: ((message: SetupMessage) => void)[] = [];
+  const hover = new HoverTranslator({
+    translate: (target) => void hoverTranslate(target).catch((err: unknown) => console.error(LOG, err)),
+    toggleOff: hoverToggleOff,
+  });
 
   const timer = new WorkTimer();
 
@@ -299,11 +349,15 @@ function main(): void {
     return pickBackground(previous);
   }
 
-  function sendItems(items: BatchItem[], priority: Priority): void {
+  /**
+   * Пачки из частей блоков. fixed — язык и контекст заданы заранее (перевод при наведении: язык
+   * абзаца определяется отдельно, контекст ищется в DOM, а не среди взятых блоков).
+   */
+  function sendItems(items: BatchItem[], priority: Priority, fixed?: { sourceLang: string; background?: string }): void {
     if (items.length === 0) return;
     let offset = 0;
     for (const batch of makeBatches(items, maxBatchTokens)) {
-      const background = useContext ? backgroundFor(items, offset) : undefined;
+      const background = fixed ? (offset === 0 ? fixed.background : backgroundFor(items, offset)) : useContext ? backgroundFor(items, offset) : undefined;
       offset += batch.length;
       const batchId = `b${++batchCounter}`;
       const blockIds = new Set(batch.map((item) => assembler.blockIdOf(item.id)));
@@ -318,7 +372,7 @@ function main(): void {
         received: new Set(),
         blockIds,
         priority,
-        sourceLang: sourceLang ?? UNKNOWN_LANG,
+        sourceLang: fixed?.sourceLang ?? sourceLang ?? UNKNOWN_LANG,
         targetLang: targetLang!,
         ...(background !== undefined ? { background } : {}),
       });
@@ -337,6 +391,10 @@ function main(): void {
     batches.delete(batchId);
     if (state.selection !== undefined) {
       closeSelectionBatch(batchId, state, error);
+      return;
+    }
+    if (state.input !== undefined) {
+      closeInputBatch(batchId, state, error);
       return;
     }
     for (const item of state.items) {
@@ -382,6 +440,12 @@ function main(): void {
    */
   function onPortDisconnect(): void {
     port = null;
+    // Ответа на setup уже не будет: наведение покажет ошибку, следующее нажатие переподключится.
+    const waiters = setupWaiters;
+    setupWaiters = [];
+    for (const resolve of waiters) {
+      resolve({ type: 'setup', targetLang: '', maxBatchTokens: 0, useContext: false, error: 'Соединение с расширением прервано, попробуйте ещё раз.' });
+    }
     if (batches.size === 0) return;
     if (!chrome.runtime?.id) {
       failAll('Расширение перезагружено. Обновите страницу.');
@@ -398,6 +462,12 @@ function main(): void {
 
   function onPortMessage(message: WorkerToContent): void {
     reconnects = 0;
+    if (message.type === 'setup') {
+      const waiters = setupWaiters;
+      setupWaiters = [];
+      for (const resolve of waiters) resolve(message);
+      return;
+    }
     // Сообщения о пачках, забытых после «Стоп» или смены языка, игнорируем.
     const state = batches.get(message.batchId);
     if (!state) return;
@@ -405,6 +475,7 @@ function main(): void {
       case 'batch-part':
         state.received.add(message.id);
         if (state.selection !== undefined) acceptSelectionPart(state.selection, message.id, message.text);
+        else if (state.input !== undefined) acceptInputPart(state.input, message.id, message.text);
         else acceptItem(message.id, message.text, message.plain);
         break;
       case 'batch-done':
@@ -432,7 +503,7 @@ function main(): void {
     timer.stop(performance.now());
     for (const state of batches.values()) {
       for (const item of state.items) {
-        if (state.received.has(item.id) || state.selection !== undefined) continue;
+        if (state.received.has(item.id) || state.selection !== undefined || state.input !== undefined) continue;
         const blockId = assembler.blockIdOf(item.id);
         assembler.forget(blockId);
         renderer.markQueued(blockId);
@@ -440,6 +511,10 @@ function main(): void {
     }
     batches.clear();
     batchesOfBlock.clear();
+    if (inputJob) {
+      inputJob = null;
+      toast.hide();
+    }
     if (selectionJob) {
       selectionJob.batchIds.clear();
       selectionJob.error = 'Перевод остановлен.';
@@ -582,6 +657,209 @@ function main(): void {
     }
   }
 
+  // ---------- Перевод при наведении ----------
+
+  /** Целевой язык, размер пачки и контекст знает только service worker (предел пачки зависит от модели). */
+  function requestSetup(): Promise<SetupMessage> {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Расширение не ответило.')), SETUP_TIMEOUT_MS);
+      setupWaiters.push((message) => {
+        clearTimeout(timer);
+        resolve(message);
+      });
+      try {
+        post({ type: 'setup' });
+      } catch (err) {
+        clearTimeout(timer);
+        reject(err instanceof Error ? err : new Error(String(err)));
+      }
+    });
+  }
+
+  function anchorOf(target: Node): Element | null {
+    return target.nodeType === Node.ELEMENT_NODE ? (target as Element) : target.parentElement;
+  }
+
+  /** Исходный текст уже взятого блока (на странице может стоять перевод). */
+  function sourceTextOf(el: Element): string | null {
+    const id = el.getAttribute(ID_ATTR);
+    return id ? (renderer.getSegment(id)?.text ?? null) : null;
+  }
+
+  async function hoverTranslate(target: Node): Promise<void> {
+    // Сначала дёшево: есть ли под курсором переводимый блок (язык — из настроек).
+    if (!target.isConnected || !findBlockAt(target, { targetLang: targetLang ?? settingsTargetLang ?? 'ru' })) return;
+    let setup: SetupMessage;
+    try {
+      setup = await requestSetup();
+    } catch (err) {
+      toast.show(anchorOf(target), `Перевод недоступен: ${String(err)}`, { error: true, hideAfterMs: 4000 });
+      return;
+    }
+    if (setup.error) {
+      toast.show(anchorOf(target), setup.error, { error: true, hideAfterMs: 4000 });
+      return;
+    }
+    if (targetLang !== null && targetLang !== setup.targetLang) resetAll(); // старые переводы не годятся
+    if (targetLang !== setup.targetLang) assembler = new PartsAssembler(joinerFor(setup.targetLang));
+    targetLang = setup.targetLang;
+    maxBatchTokens = setup.maxBatchTokens;
+    lastError = null;
+
+    const block = target.isConnected ? findBlockAt(target, { targetLang }) : null;
+    if (!block) return;
+    let id: string | null = null;
+    let el: HTMLElement | null = null;
+    dom.quiet(() => {
+      const blockEl = block.run ? wrapRun(block.run) : block.el;
+      const seg = segment(blockEl);
+      if (!hasLetters(stripMarkers(seg.text))) {
+        if (block.run) unwrapRun(blockEl);
+        return;
+      }
+      el = blockEl;
+      id = renderer.register(blockEl, seg, { dual: true });
+      order.add(id, blockEl);
+      renderer.markPending(id);
+    });
+    if (id === null || el === null) return;
+    const blockId: string = id;
+    hoverIds.add(blockId);
+    const text = renderer.getSegment(blockId)!.text;
+    const background = setup.useContext ? pickBackground(previousBlockTexts(el, CONTEXT_LOOKBACK, sourceTextOf)) : undefined;
+    // Язык абзаца — свой: наведением обычно переводят иностранный абзац на странице на родном языке.
+    const lang = await detectTextLanguage(stripMarkers(text));
+    if (!hoverIds.has(blockId)) return; // перевод убрали, пока определяли язык
+    sendItems(assembler.split(blockId, text, maxBatchTokens), 'high', { sourceLang: lang, background });
+  }
+
+  /** Новое нажатие клавиши над абзацем, переведённым наведением, убирает его перевод. */
+  function hoverToggleOff(target: Node): boolean {
+    const id = renderer.idAt(target);
+    if (id === null || !hoverIds.has(id)) return false;
+    hoverIds.delete(id);
+    untrack(id);
+    dom.quiet(() => renderer.forget(id));
+    return true;
+  }
+
+  /** Наведение включается настройками; content script следит за ними сам. */
+  async function applyHoverSettings(): Promise<void> {
+    const stored = await chrome.storage.sync.get(['hoverEnabled', 'hoverKey', 'targetLang']);
+    settingsTargetLang = typeof stored['targetLang'] === 'string' ? stored['targetLang'] : null;
+    const key = isHoverKey(stored['hoverKey']) ? stored['hoverKey'] : 'Alt';
+    hover.setKey(stored['hoverEnabled'] === true ? key : null);
+  }
+
+  // ---------- Перевод поля ввода ----------
+
+  async function translateInput(newTargetLang: string, maxTokens: number): Promise<void> {
+    if (inputJob) {
+      // Повторное нажатие во время перевода — отмена (ответ модели будет проигнорирован).
+      const anchor = inputJob.field.el;
+      inputJob = null;
+      toast.show(anchor, 'Перевод отменён', { hideAfterMs: 2000 });
+      return;
+    }
+    const active = deepActiveElement(document);
+    const field = editableField(active);
+    if (!field) {
+      toast.show(active, 'Поставьте курсор в поле ввода', { error: true, hideAfterMs: 2500 });
+      return;
+    }
+    const read = readField(field);
+    const lines = splitLines(read.text);
+    const work = lines.flatMap((line, i) => (hasLetters(line) ? [i] : []));
+    const langName = (getLanguage(newTargetLang)?.ruName ?? newTargetLang).toLowerCase();
+    if (work.length === 0) {
+      toast.show(field.el, 'В поле нет текста для перевода', { hideAfterMs: 2500 });
+      return;
+    }
+    const job: InputJob = {
+      seq: ++inputSeq,
+      field,
+      read,
+      lines,
+      indents: new Map(),
+      translated: new Map(),
+      assembler: new PartsAssembler(joinerFor(newTargetLang)),
+      batchIds: new Set(),
+      error: null,
+    };
+    inputJob = job;
+    toast.show(field.el, `Перевожу на ${langName}…`);
+    const lang = await detectTextLanguage(read.text);
+    if (inputJob !== job) return;
+    if (alreadyIn(read.text, lang, newTargetLang)) {
+      inputJob = null;
+      toast.show(field.el, `Текст уже на этом языке: ${langName}`, { hideAfterMs: 2500 });
+      return;
+    }
+    const items = work.flatMap((i) => {
+      const line = lines[i]!;
+      const indent = /^\s*/.exec(line)![0];
+      job.indents.set(i, indent);
+      return job.assembler.split(`i${i}`, line.trim(), maxTokens);
+    });
+    for (const batch of makeBatches(items, maxTokens)) {
+      const batchId = `b${++batchCounter}`;
+      job.batchIds.add(batchId);
+      addBatch(batchId, {
+        items: batch,
+        received: new Set(),
+        blockIds: new Set(),
+        priority: 'high',
+        sourceLang: lang,
+        targetLang: newTargetLang,
+        input: job.seq,
+      });
+    }
+  }
+
+  /**
+   * Текст уже на целевом языке? Для русского и казахского — по буквам, как при переводе страницы:
+   * короткий русский текст («Добрый день») детектор языка бывает принимает за казахский.
+   */
+  function alreadyIn(text: string, detected: string, target: string): boolean {
+    if (target === 'ru' || target === 'kk') return isAlreadyInLanguage(text, target);
+    return detected === target;
+  }
+
+  function acceptInputPart(seq: number, itemId: string, text: string): void {
+    const job = inputJob;
+    if (!job || job.seq !== seq) return;
+    const block = job.assembler.accept(itemId, text, false);
+    if (!block) return;
+    const line = Number(block.blockId.slice(1));
+    job.translated.set(line, (job.indents.get(line) ?? '') + stripMarkers(block.text));
+  }
+
+  function closeInputBatch(batchId: string, state: BatchState, error?: string): void {
+    const job = inputJob;
+    if (!job || job.seq !== state.input) return;
+    job.batchIds.delete(batchId);
+    if (error || state.items.some((item) => !state.received.has(item.id))) job.error = error ?? 'Модель не вернула перевод.';
+    if (job.batchIds.size === 0) finishInput(job);
+  }
+
+  function finishInput(job: InputJob): void {
+    inputJob = null;
+    if (job.error) {
+      toast.show(job.field.el, `Не удалось перевести: ${job.error}`, { error: true, hideAfterMs: 5000 });
+      return;
+    }
+    const text = joinLines(job.lines, job.translated);
+    if (!isUnchanged(job.field, job.read)) {
+      // Пока шёл перевод, текст в поле изменили: не затираем, а показываем перевод для копирования.
+      toast.hide();
+      card.open(job.field.el.getBoundingClientRect());
+      card.setTranslation(text);
+      return;
+    }
+    toast.hide();
+    replaceFieldText(job.field, job.read, text);
+  }
+
   // ---------- Текст для поиска имён ----------
 
   /** Исходный текст страницы: взятые блоки по порядку, а если перевода ещё не было — найденные заново. */
@@ -614,9 +892,12 @@ function main(): void {
 
   // Режим отображения меняется в popup — применяем сразу, без повторного перевода.
   chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'sync') return;
     const mode = changes['displayMode']?.newValue;
-    if (area === 'sync' && isDisplayMode(mode)) dom.quiet(() => renderer.setMode(mode));
+    if (isDisplayMode(mode)) dom.quiet(() => renderer.setMode(mode));
+    if ('hoverEnabled' in changes || 'hoverKey' in changes || 'targetLang' in changes) void applyHoverSettings();
   });
+  void applyHoverSettings().catch((err: unknown) => console.warn(LOG, 'Настройки наведения:', err));
 
   chrome.runtime.onMessage.addListener((command: ContentCommand, _sender, sendResponse) => {
     switch (command.type) {
@@ -626,6 +907,17 @@ function main(): void {
           (err: unknown) => {
             console.error(LOG, err);
             lastError = String(err);
+            sendResponse(progress());
+          },
+        );
+        return true;
+      case 'lmt-translate-input':
+        translateInput(command.targetLang, command.maxBatchTokens).then(
+          () => sendResponse(progress()),
+          (err: unknown) => {
+            console.error(LOG, err);
+            inputJob = null;
+            toast.show(deepActiveElement(document), `Ошибка: ${String(err)}`, { error: true, hideAfterMs: 4000 });
             sendResponse(progress());
           },
         );

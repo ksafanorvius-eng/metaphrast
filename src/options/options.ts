@@ -27,6 +27,7 @@ import { sendToBackground } from '../shared/messages';
 import {
   clampConcurrency,
   getSettings,
+  isHoverKey,
   normalizeHost,
   normalizeServerUrl,
   saveSettings,
@@ -378,6 +379,31 @@ async function showShortcut(): Promise<void> {
   const commands = await chrome.commands.getAll();
   const shortcut = commands.find((c) => c.name === 'translate-page')?.shortcut;
   $('shortcut').textContent = shortcut || 'не назначена';
+  const input = commands.find((c) => c.name === 'translate-input')?.shortcut;
+  $('input-shortcut').textContent = input || 'не назначена';
+  $('input-shortcut-hint').textContent = input || 'горячая клавиша (не назначена)';
+}
+
+// ---------- Наведение и ввод ----------
+
+const hoverEnabledInput = $<HTMLInputElement>('hover-enabled');
+const hoverKeySelect = $<HTMLSelectElement>('hover-key');
+const inputLangSelect = $<HTMLSelectElement>('input-lang');
+const hoverWarning = $('hover-warning');
+
+/** После сохранения: service worker регистрирует content script; предупреждаем, если доступа ко всем сайтам нет. */
+async function syncHover(): Promise<void> {
+  try {
+    const state = await sendToBackground({ type: 'sync-hover' });
+    const limited = state.registered && !state.allSites;
+    hoverWarning.hidden = !limited;
+    hoverWarning.textContent = limited
+      ? 'Доступ ко всем сайтам не разрешён: перевод при наведении работает только на вкладках, где вы уже нажимали «Перевести».'
+      : '';
+  } catch (err) {
+    hoverWarning.hidden = false;
+    hoverWarning.textContent = `Ошибка расширения: ${String(err)}`;
+  }
 }
 
 $('open-shortcuts').addEventListener('click', (e) => {
@@ -408,6 +434,9 @@ async function save(auto: AutoFields, invalid: string[], permission: Promise<boo
   const quality = {
     useContext: useContextInput.checked,
     ...(isStyleId(defaultStyleSelect.value) ? { style: defaultStyleSelect.value } : {}),
+    hoverEnabled: hoverEnabledInput.checked,
+    ...(isHoverKey(hoverKeySelect.value) ? { hoverKey: hoverKeySelect.value } : {}),
+    inputTargetLang: inputLangSelect.value,
   };
   await Promise.all([
     saveSettings(modelField.hidden ? { ...common, ...quality } : { ...common, ...quality, model: modelSelect.value }),
@@ -415,10 +444,14 @@ async function save(auto: AutoFields, invalid: string[], permission: Promise<boo
   ]);
   autoSitesInput.value = auto.autoSites.join('\n');
   neverSitesInput.value = auto.neverSites.join('\n');
+  // Доступ мог прийти только что (запрос при клике): регистрация после ответа Chrome.
+  await permission;
+  await syncHover();
 
   const warnings: string[] = [];
   if (invalid.length > 0) warnings.push(`Не похоже на домен, пропущено: ${invalid.join(', ')}.`);
-  if (!(await permission)) {
+  const autoNeedsAccess = auto.autoSites.length > 0 || auto.autoLangs.length > 0;
+  if (autoNeedsAccess && !(await permission)) {
     warnings.push('Доступ к сайтам не разрешён — автоперевод будет работать только на localhost.');
   }
   showAutoWarning(warnings.length > 0 ? warnings.join(' ') : null);
@@ -430,7 +463,7 @@ checkButton.addEventListener('click', () => void check());
 saveButton.addEventListener('click', () => {
   // Разрешение запрашивается прямо в обработчике клика: Chrome показывает запрос только в ответ на действие.
   const { fields, invalid } = readAuto();
-  const needsAccess = fields.autoSites.length > 0 || fields.autoLangs.length > 0;
+  const needsAccess = fields.autoSites.length > 0 || fields.autoLangs.length > 0 || hoverEnabledInput.checked;
   const permission = needsAccess
     ? chrome.permissions.request({ origins: ['<all_urls>'] }).catch(() => false)
     : Promise.resolve(true);
@@ -453,6 +486,10 @@ async function init(): Promise<void> {
   concurrencySelect.value = String(clampConcurrency(settings.concurrency));
   batchInput.value = settings.maxBatchTokens > 0 ? String(settings.maxBatchTokens) : '';
   useContextInput.checked = settings.useContext;
+  hoverEnabledInput.checked = settings.hoverEnabled;
+  hoverKeySelect.value = settings.hoverKey;
+  inputLangSelect.replaceChildren(...LANGUAGES.map((l) => option(l.code, l.ruName)));
+  inputLangSelect.value = settings.inputTargetLang;
   defaultStyleSelect.replaceChildren(...STYLE_IDS.map((id) => option(id, STYLES[id].title)));
   defaultStyleSelect.value = settings.style;
   updateBatchHint();

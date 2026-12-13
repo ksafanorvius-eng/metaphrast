@@ -13,6 +13,10 @@
     "translate-page": {
       "suggested_key": { "default": "Alt+T" },
       "description": "Перевести страницу / показать оригинал"
+    },
+    "translate-input": {
+      "suggested_key": { "default": "Alt+I" },
+      "description": "Перевести текст в поле ввода"
     }
   }
 }

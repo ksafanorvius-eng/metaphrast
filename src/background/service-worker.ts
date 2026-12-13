@@ -25,6 +25,7 @@ import {
   isFromExtensionPage,
   type CacheInfoMessage,
   type ContentCommand,
+  type HoverStateMessage,
   type ContentToWorker,
   type PageText,
   type ProgressMessage,
@@ -122,6 +123,18 @@ async function isInjected(tabId: number): Promise<boolean> {
   }
 }
 
+/**
+ * На странице уже что-то переведено (например, переход внутри SPA)? Сам content script для этого
+ * не признак: при переводе наведением он загружается на всех страницах заранее.
+ */
+async function hasTranslation(tabId: number): Promise<boolean> {
+  try {
+    return (await sendToTab(tabId, { type: 'lmt-get-progress' })).total > 0;
+  } catch {
+    return false;
+  }
+}
+
 function progressReply(progress: TranslationProgress | null, error: string | null = null): ProgressMessage {
   return { type: 'progress', ok: error === null, error, progress };
 }
@@ -175,6 +188,76 @@ async function startTranslation(tabId: number): Promise<ProgressMessage> {
     return progressReply(null, `Страница не ответила: ${String(err)}`);
   }
 }
+
+/** Горячая клавиша translate-input: перевести текст в поле ввода, где стоит курсор. */
+async function translateInput(tabId: number): Promise<ProgressMessage> {
+  let setup: Awaited<ReturnType<typeof translationSetup>>;
+  try {
+    setup = await translationSetup();
+  } catch (err) {
+    return progressReply(null, errorText(err));
+  }
+  const injectError = await ensureInjected(tabId);
+  if (injectError) return progressReply(null, injectError);
+  stoppedTabs.delete(tabId);
+  try {
+    const progress = await sendToTab(tabId, {
+      type: 'lmt-translate-input',
+      targetLang: setup.settings.inputTargetLang,
+      maxBatchTokens: setup.maxBatchTokens,
+    });
+    return progressReply(progress);
+  } catch (err) {
+    console.error(LOG, err);
+    return progressReply(null, `Страница не ответила: ${String(err)}`);
+  }
+}
+
+// ---------- Перевод при наведении: content script на всех страницах ----------
+
+const HOVER_SCRIPT_ID = 'lmt-content';
+/** Без доступа ко всем сайтам — только то, что разрешено в manifest (host_permissions). */
+const LOCAL_MATCHES = ['http://localhost/*', 'http://127.0.0.1/*'];
+const ALL_MATCHES = ['http://*/*', 'https://*/*'];
+
+/** Регистрации идут по очереди: иначе две подряд попытались бы зарегистрировать один id. */
+let hoverSync: Promise<HoverStateMessage> = Promise.resolve({ type: 'hover-state', registered: false, allSites: false });
+
+/**
+ * Приводит регистрацию content script в соответствие с настройкой «Перевод при наведении»:
+ * включено — скрипт загружается на всех страницах, к которым есть доступ; выключено — регистрации нет.
+ */
+function syncHover(): Promise<HoverStateMessage> {
+  hoverSync = hoverSync.catch(() => undefined).then(async () => {
+    const { hoverEnabled } = await getSettings();
+    const allSites = await chrome.permissions.contains({ origins: ['<all_urls>'] });
+    const [existing] = await chrome.scripting.getRegisteredContentScripts({ ids: [HOVER_SCRIPT_ID] });
+    if (!hoverEnabled) {
+      if (existing) await chrome.scripting.unregisterContentScripts({ ids: [HOVER_SCRIPT_ID] });
+      return { type: 'hover-state', registered: false, allSites } as const;
+    }
+    const script = {
+      id: HOVER_SCRIPT_ID,
+      matches: allSites ? ALL_MATCHES : LOCAL_MATCHES,
+      js: ['content.js'],
+      css: ['content.css'],
+      runAt: 'document_idle' as const,
+      persistAcrossSessions: true,
+    };
+    if (existing) await chrome.scripting.updateContentScripts([script]);
+    else await chrome.scripting.registerContentScripts([script]);
+    return { type: 'hover-state', registered: true, allSites } as const;
+  });
+  return hoverSync;
+}
+
+const logHoverError = (err: unknown): void => console.warn(LOG, 'Регистрация content script:', err);
+chrome.runtime.onStartup.addListener(() => void syncHover().catch(logHoverError));
+chrome.permissions.onAdded.addListener(() => void syncHover().catch(logHoverError));
+chrome.permissions.onRemoved.addListener(() => void syncHover().catch(logHoverError));
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'sync' && 'hoverEnabled' in changes) void syncHover().catch(logHoverError);
+});
 
 /** Горячая клавиша: перевод показан — вернуть оригинал, иначе перевести (или показать перевод из памяти). */
 async function toggleTranslation(tabId: number): Promise<ProgressMessage> {
@@ -392,6 +475,10 @@ async function handleMessage(message: RequestMessage): Promise<ResponseMap[Reque
       return termsStatus(message.tabId);
     case 'cancel-terms':
       return cancelTerms(message.tabId);
+    case 'translate-input':
+      return translateInput(message.tabId);
+    case 'sync-hover':
+      return syncHover();
   }
 }
 
@@ -543,6 +630,24 @@ async function handlePortMessage(port: chrome.runtime.Port, message: ContentToWo
     case 'cancel':
       queue.cancelOwner(port);
       break;
+    case 'setup':
+      await replySetup(port);
+      break;
+  }
+}
+
+/**
+ * Перевод без команды service worker (наведение): странице нужны целевой язык и размер пачки.
+ * Запрос — новое действие пользователя, поэтому прежний «Стоп» во вкладке больше не действует.
+ */
+async function replySetup(port: chrome.runtime.Port): Promise<void> {
+  const tabId = port.sender?.tab?.id;
+  if (tabId !== undefined) stoppedTabs.delete(tabId);
+  try {
+    const { settings, maxBatchTokens } = await translationSetup();
+    post(port, { type: 'setup', targetLang: settings.targetLang, maxBatchTokens, useContext: settings.useContext, error: null });
+  } catch (err) {
+    post(port, { type: 'setup', targetLang: '', maxBatchTokens: 0, useContext: false, error: errorText(err) });
   }
 }
 
@@ -564,6 +669,7 @@ const MENU_PAGE = 'lmt-translate-page';
 const MENU_SELECTION = 'lmt-translate-selection';
 
 chrome.runtime.onInstalled.addListener(() => {
+  void syncHover().catch(logHoverError);
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({ id: MENU_PAGE, title: 'Перевести страницу', contexts: ['page'] });
     chrome.contextMenus.create({ id: MENU_SELECTION, title: 'Перевести выделенное', contexts: ['selection'] });
@@ -581,8 +687,9 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 });
 
 chrome.commands.onCommand.addListener((command, tab) => {
-  if (command !== 'translate-page' || tab?.id === undefined || tab.id < 0) return;
-  void toggleTranslation(tab.id).then((reply) => {
+  if (tab?.id === undefined || tab.id < 0) return;
+  const run = command === 'translate-page' ? toggleTranslation : command === 'translate-input' ? translateInput : null;
+  void run?.(tab.id).then((reply) => {
     if (reply.error) console.warn(LOG, reply.error);
   });
 });
@@ -603,7 +710,7 @@ async function maybeAutoTranslate(tabId: number, url: string): Promise<void> {
   }
   const pageLang = async () => normalizeLangCode(await chrome.tabs.detectLanguage(tabId));
   if (!(await shouldAutoTranslate(url, settings, pageLang))) return;
-  if (await isInjected(tabId)) return; // страница уже переводится (например, переход внутри SPA)
+  if (await hasTranslation(tabId)) return; // страница уже переводится (например, переход внутри SPA)
   const reply = await startTranslation(tabId);
   if (reply.error) console.warn(LOG, `Автоперевод не запустился: ${reply.error}`);
 }

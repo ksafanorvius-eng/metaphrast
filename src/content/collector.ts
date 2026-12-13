@@ -227,3 +227,85 @@ export function wrapRun(nodes: readonly Node[]): HTMLElement {
 export function unwrapRun(wrapper: HTMLElement): void {
   wrapper.replaceWith(...Array.from(wrapper.childNodes));
 }
+
+// ---------- Блок под курсором (перевод при наведении, ROADMAP шаг 4) ----------
+
+/**
+ * Блок, в котором лежит узел, — по тем же правилам, что обход страницы (collectBlocks): цепочка
+ * предков проходится сверху вниз, и блоком становится первый элемент, который обход взял бы целиком,
+ * или прогон смешанного элемента, в котором лежит узел. null — узел вне переводимого текста
+ * (поле ввода, код, notranslate, перевод расширения, уже взятый блок) или текст уже на целевом языке.
+ */
+export function findBlockAt(start: Node, options: CollectOptions): Block | null {
+  const startEl = start.nodeType === Node.ELEMENT_NODE ? (start as Element) : start.parentElement;
+  if (!startEl) return null;
+  const root = startEl.getRootNode();
+  // В документе обход начинается с body (сам body — не блок, но у него бывают прогоны);
+  // в shadowRoot — с его верхних элементов, если сам хост не исключён.
+  let top: Element | null = null;
+  if (root instanceof ShadowRoot) {
+    if (shouldSkip(root.host) || isExcluded(root.host)) return null;
+  } else {
+    top = startEl.ownerDocument.body;
+    if (!top || !top.contains(startEl) || shouldSkip(top)) return null;
+  }
+  const chain: Element[] = [];
+  for (let el: Element | null = startEl; el && el !== top; el = el.parentElement) chain.unshift(el);
+
+  // Узел на пути вниз после элемента: следующий элемент цепочки или сам текстовый узел.
+  const nextOf = (i: number): Node => chain[i + 1] ?? start;
+  const runWith = (el: Element, child: Node): Block | null => {
+    const blocks: Block[] = [];
+    collectRuns(el as HTMLElement, new Set(), blocks, options);
+    return blocks.find((b) => b.run?.includes(child)) ?? null;
+  };
+
+  if (top && !isBlockShaped(top) && hasDirectText(top)) {
+    const run = runWith(top, chain[0] ?? start);
+    if (run) return run;
+  }
+  for (const [i, el] of chain.entries()) {
+    if (shouldSkip(el)) return null;
+    if (isBlockShaped(el)) {
+      const text = normalizeText(el.textContent ?? '');
+      return isTranslatable(text, options.targetLang) ? { el: el as HTMLElement, text } : null;
+    }
+    if (hasDirectText(el)) {
+      const run = runWith(el, nextOf(i));
+      if (run) return run;
+    }
+  }
+  return null;
+}
+
+/** Сколько элементов просматривать назад в поисках блоков для контекста. */
+const PREVIOUS_SCAN_LIMIT = 400;
+
+/**
+ * Тексты блоков, стоящих в документе перед элементом (ближайший — последний), до count штук.
+ * Блок — элемент, который обход взял бы целиком; у уже взятого расширением блока (data-lmt-id)
+ * текст берётся из textOf: на странице может быть уже перевод, а нужен оригинал.
+ */
+export function previousBlockTexts(el: Element, count: number, textOf: (block: Element) => string | null): string[] {
+  const texts: string[] = [];
+  const doc = el.ownerDocument;
+  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_ELEMENT);
+  walker.currentNode = el;
+  for (let scanned = 0; texts.length < count && scanned < PREVIOUS_SCAN_LIMIT; scanned++) {
+    const node = walker.previousNode() as Element | null;
+    if (!node) break;
+    if (node.contains(el) || isExcluded(node)) continue; // предок или внутри того, что не переводится
+    if (node.hasAttribute('data-lmt-id')) {
+      const text = textOf(node);
+      if (text) texts.unshift(text);
+      continue;
+    }
+    if (shouldSkip(node) || !isBlockShaped(node)) continue;
+    // Внутри блока обход назад сначала встречает его потомков (ссылку в абзаце): берём только внешний блок.
+    const parent = node.parentElement;
+    if (parent && parent !== doc.body && isBlockShaped(parent) && !shouldSkip(parent)) continue;
+    const text = normalizeText(node.textContent ?? '');
+    if (hasLetters(text)) texts.unshift(text);
+  }
+  return texts;
+}

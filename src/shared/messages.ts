@@ -77,6 +77,17 @@ export interface CancelTermsMessage {
   tabId: number;
 }
 
+/** Перевести текст в поле ввода вкладки (то же, что горячая клавиша translate-input). */
+export interface TranslateInputMessage {
+  type: 'translate-input';
+  tabId: number;
+}
+
+/** Настройка наведения изменилась: зарегистрировать или снять content script для всех страниц. */
+export interface SyncHoverMessage {
+  type: 'sync-hover';
+}
+
 export type RequestMessage =
   | GetStatusMessage
   | CheckServerMessage
@@ -90,7 +101,9 @@ export type RequestMessage =
   | CacheClearRequest
   | FindTermsMessage
   | TermsStatusRequest
-  | CancelTermsMessage;
+  | CancelTermsMessage
+  | TranslateInputMessage
+  | SyncHoverMessage;
 
 // ---------- service worker → popup/options (ответы) ----------
 
@@ -115,6 +128,13 @@ export interface CacheInfoMessage {
   bytes: number;
   entries: number;
   error: string | null;
+}
+
+/** Ответ на sync-hover: зарегистрирован ли скрипт и есть ли доступ ко всем сайтам. */
+export interface HoverStateMessage {
+  type: 'hover-state';
+  registered: boolean;
+  allSites: boolean;
 }
 
 /**
@@ -145,6 +165,8 @@ export interface ResponseMap {
   'find-terms': TermsStatusMessage;
   'terms-status': TermsStatusMessage;
   'cancel-terms': TermsStatusMessage;
+  'translate-input': ProgressMessage;
+  'sync-hover': HoverStateMessage;
 }
 
 /**
@@ -195,6 +217,13 @@ export interface ContentStopMessage {
   type: 'lmt-stop';
 }
 
+/** Перевести текст в поле ввода, где стоит курсор (ответ — progress). */
+export interface ContentInputMessage {
+  type: 'lmt-translate-input';
+  targetLang: string;
+  maxBatchTokens: number;
+}
+
 /** Текст страницы для поиска имён: исходные тексты блоков по порядку (ответ — PageText). */
 export interface ContentCollectTextMessage {
   type: 'lmt-collect-text';
@@ -215,7 +244,8 @@ export type ContentCommand =
   | ContentGetProgressMessage
   | ContentStopMessage
   | ContentSelectionMessage
-  | ContentCollectTextMessage;
+  | ContentCollectTextMessage
+  | ContentInputMessage;
 
 // ---------- порт content ↔ service worker (chrome.runtime.connect) ----------
 
@@ -246,7 +276,12 @@ export interface CancelMessage {
   type: 'cancel';
 }
 
-export type ContentToWorker = TranslateBatchMessage | ReprioritizeMessage | CancelMessage;
+/** Для перевода без команды service worker (наведение): целевой язык, размер пачки, контекст. */
+export interface SetupRequestMessage {
+  type: 'setup';
+}
+
+export type ContentToWorker = TranslateBatchMessage | ReprioritizeMessage | CancelMessage | SetupRequestMessage;
 
 export interface BatchPartMessage {
   type: 'batch-part';
@@ -268,4 +303,13 @@ export interface BatchErrorMessage {
   error: string;
 }
 
-export type WorkerToContent = BatchPartMessage | BatchDoneMessage | BatchErrorMessage;
+/** Ответ на setup; error — сервер недоступен (перевод при наведении не начнётся). */
+export interface SetupMessage {
+  type: 'setup';
+  targetLang: string;
+  maxBatchTokens: number;
+  useContext: boolean;
+  error: string | null;
+}
+
+export type WorkerToContent = BatchPartMessage | BatchDoneMessage | BatchErrorMessage | SetupMessage;

@@ -23,6 +23,7 @@ const statusText = $('status-text');
 const modelBlock = $('model-block');
 const modelSelect = $<HTMLSelectElement>('model');
 const langSelect = $<HTMLSelectElement>('target-lang');
+const inputLangSelect = $<HTMLSelectElement>('input-lang');
 const translateButton = $<HTMLButtonElement>('translate');
 const originalButton = $<HTMLButtonElement>('show-original');
 const stopButton = $<HTMLButtonElement>('stop');
@@ -200,6 +201,13 @@ async function setStyle(site: string, value: string): Promise<void> {
   await saveSettings({ siteStyles: withSiteStyle(settings, site, value) });
 }
 
+/** Горячая клавиша перевода поля ввода — рядом с выбором языка. */
+async function showShortcuts(): Promise<void> {
+  const commands = await chrome.commands.getAll();
+  const shortcut = commands.find((c) => c.name === 'translate-input')?.shortcut;
+  $('input-shortcut').textContent = shortcut ? `(${shortcut} в поле ввода)` : '';
+}
+
 /** «Никогда не переводить автоматически»: сайт в списке neverSites (поддомены тоже). */
 async function setNever(site: string, never: boolean): Promise<void> {
   const { neverSites } = await getSettings();
@@ -211,7 +219,15 @@ async function init(): Promise<void> {
   const settings = await getSettings();
   langSelect.replaceChildren(...LANGUAGES.map((l) => option(l.code, l.ruName)));
   langSelect.value = settings.targetLang;
+  inputLangSelect.replaceChildren(...LANGUAGES.map((l) => option(l.code, l.ruName)));
+  inputLangSelect.value = settings.inputTargetLang;
   modeSelect.value = settings.displayMode;
+  void showShortcuts();
+  if (settings.hoverEnabled) {
+    const keyName = settings.hoverKey === 'Control' ? 'Ctrl' : settings.hoverKey;
+    $('hover-hint').hidden = false;
+    $('hover-hint').textContent = `${keyName} + курсор над абзацем — перевод абзаца.`;
+  }
 
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   tabId = tab?.id ?? null;
@@ -241,6 +257,7 @@ async function init(): Promise<void> {
 
 modelSelect.addEventListener('change', () => void saveSettings({ model: modelSelect.value }));
 langSelect.addEventListener('change', () => void saveSettings({ targetLang: langSelect.value }));
+inputLangSelect.addEventListener('change', () => void saveSettings({ inputTargetLang: inputLangSelect.value }));
 // Страница перерисовывается сама: content script следит за displayMode в chrome.storage.
 modeSelect.addEventListener('change', () => {
   if (isDisplayMode(modeSelect.value)) void saveSettings({ displayMode: modeSelect.value });

@@ -29,6 +29,8 @@
     #site-host, #style-host { font-weight: 600; overflow-wrap: anywhere; }
     .terms { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
     .terms-status { color: #59636e; flex: 1; min-width: 120px; }
+    .muted { color: #59636e; }
+    #hover-hint { margin-bottom: 10px; }
     [hidden] { display: none !important; }
   </style>
 </head>
@@ -48,6 +50,11 @@
   <div class="field">
     <label for="target-lang">Перевести на</label>
     <select id="target-lang"></select>
+  </div>
+
+  <div class="field">
+    <label for="input-lang">Вводимый текст переводить на <span id="input-shortcut" class="muted"></span></label>
+    <select id="input-lang"></select>
   </div>
 
   <div class="field">
@@ -74,6 +81,7 @@
     <span>Никогда не переводить автоматически <span id="site-host"></span></span>
   </label>
 
+  <div id="hover-hint" class="muted" hidden></div>
   <div id="progress" hidden></div>
   <div id="error" class="error" hidden></div>
 

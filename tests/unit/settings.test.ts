@@ -154,3 +154,12 @@ describe('глоссарий сайта вместе с общим', () => {
     ]);
   });
 });
+
+describe('настройки шага 4', () => {
+  it('наведение выключено, клавиша Alt, ввод — на английский', async () => {
+    const { DEFAULT_SETTINGS, isHoverKey } = await import('../../src/shared/settings');
+    expect(DEFAULT_SETTINGS).toMatchObject({ hoverEnabled: false, hoverKey: 'Alt', inputTargetLang: 'en' });
+    expect(['Alt', 'Control', 'Shift'].every(isHoverKey)).toBe(true);
+    expect(isHoverKey('Meta')).toBe(false);
+  });
+});
