@@ -1,16 +1,28 @@
 import {
   LANGUAGES,
+  BACKGROUND_MAX_TOKENS,
   MIN_BATCH_TOKENS,
   PROFILES,
+  STYLES,
+  STYLE_IDS,
   batchTokensLimit,
   cleanGlossary,
   glossaryFromCsv,
   glossaryToCsv,
   isProfileId,
+  isStyleId,
   resolveProfile,
   type GlossaryEntry,
 } from '@lm-translate/core';
-import { getGlossary, saveGlossary } from '../shared/glossary-storage';
+import {
+  clearGlossaryDraft,
+  getGlossary,
+  getGlossaryDraft,
+  getSiteGlossary,
+  glossarySites,
+  saveGlossary,
+  saveSiteGlossary,
+} from '../shared/glossary-storage';
 import { sendToBackground } from '../shared/messages';
 import {
   clampConcurrency,
@@ -110,9 +122,17 @@ function currentConcurrency(): number {
   return clampConcurrency(Number(concurrencySelect.value));
 }
 
+const useContextInput = $<HTMLInputElement>('use-context');
+const defaultStyleSelect = $<HTMLSelectElement>('default-style');
+
+/** Место под контекст в пределе пачки (как в service worker). */
+function contextReserve(): number {
+  return useContextInput.checked ? BACKGROUND_MAX_TOKENS : 0;
+}
+
 function updateBatchHint(): void {
   const profile = currentProfile();
-  const limit = batchTokensLimit(profile, currentConcurrency());
+  const limit = batchTokensLimit(profile, currentConcurrency(), contextReserve());
   batchInput.max = String(limit);
   batchInput.placeholder = `из профиля: ${Math.min(profile.maxBatchTokens, limit)}`;
   batchHint.textContent =
@@ -126,8 +146,10 @@ function updateBatchHint(): void {
 function readBatchTokens(): number {
   const value = Math.round(Number(batchInput.value));
   if (!batchInput.value.trim() || !Number.isFinite(value) || value <= 0) return 0;
-  return Math.min(batchTokensLimit(currentProfile(), currentConcurrency()), Math.max(MIN_BATCH_TOKENS, value));
+  return Math.min(batchTokensLimit(currentProfile(), currentConcurrency(), contextReserve()), Math.max(MIN_BATCH_TOKENS, value));
 }
+
+useContextInput.addEventListener('change', updateBatchHint);
 
 profileSelect.addEventListener('change', updateBatchHint);
 concurrencySelect.addEventListener('change', updateBatchHint);
@@ -208,9 +230,10 @@ const glossaryRows = $('glossary-rows');
 const glossaryInfo = $('glossary-info');
 const glossaryFile = $<HTMLInputElement>('glossary-file');
 
-function addGlossaryRow(entry: GlossaryEntry = { source: '', target: '' }, focus = false): void {
+/** fresh — термин из черновика (найден на странице, ещё не сохранён): строка подсвечена. */
+function addGlossaryRow(entry: GlossaryEntry = { source: '', target: '' }, focus = false, fresh = false): void {
   const row = document.createElement('div');
-  row.className = 'g-row';
+  row.className = fresh ? 'g-row g-new' : 'g-row';
   const source = document.createElement('input');
   source.type = 'text';
   source.placeholder = 'Термин';
@@ -232,7 +255,10 @@ function addGlossaryRow(entry: GlossaryEntry = { source: '', target: '' }, focus
     row.remove();
     updateGlossaryInfo();
   });
-  row.append(source, arrow, target, remove);
+  const badge = document.createElement('span');
+  badge.className = 'badge';
+  badge.textContent = fresh ? 'новое' : '';
+  row.append(badge, source, arrow, target, remove);
   glossaryRows.append(row);
   if (focus) source.focus();
 }
@@ -268,7 +294,7 @@ function exportGlossary(): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'lm-translate-glossary.csv';
+  link.download = glossaryKey ? `lm-translate-glossary-${glossaryKey}.csv` : 'lm-translate-glossary.csv';
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
@@ -285,6 +311,66 @@ glossaryFile.addEventListener('change', () => {
   if (file) importGlossary(file).catch((err: unknown) => updateGlossaryInfo(`ошибка импорта: ${String(err)}`));
 });
 glossaryRows.addEventListener('input', () => updateGlossaryInfo());
+
+// Общий глоссарий и глоссарии сайтов (ROADMAP шаг 3). Правки каждого хранятся до «Сохранить»,
+// поэтому между глоссариями можно переключаться, ничего не теряя.
+const glossarySelect = $<HTMLSelectElement>('glossary-select');
+const glossaryClear = $<HTMLButtonElement>('glossary-clear');
+const glossaryScope = $('glossary-scope');
+/** Выбранный глоссарий: '' — общий, иначе домен сайта. */
+let glossaryKey = '';
+const editedGlossaries = new Map<string, GlossaryEntry[]>();
+/** Сайты, чей черновик найденных имён уже показан. */
+const shownDrafts = new Set<string>();
+
+async function fillGlossarySelect(extra: string | null = null): Promise<void> {
+  const sites = new Set(await glossarySites());
+  for (const key of editedGlossaries.keys()) if (key) sites.add(key);
+  if (extra) sites.add(extra);
+  glossarySelect.replaceChildren(
+    option('', 'Общий — для всех сайтов'),
+    ...[...sites].sort().map((site) => option(site, `Сайт: ${site}`)),
+  );
+  glossarySelect.value = glossaryKey;
+}
+
+async function showGlossary(key: string): Promise<void> {
+  editedGlossaries.set(glossaryKey, readGlossary());
+  glossaryKey = key;
+  glossarySelect.value = key;
+  const entries = editedGlossaries.get(key) ?? (key ? await getSiteGlossary(key) : await getGlossary());
+  renderGlossary(entries);
+  glossaryClear.hidden = key === '';
+  glossaryScope.textContent = key
+    ? `Действует только на страницах ${key}, вместе с общим глоссарием; при совпадении термина побеждает этот. ` +
+      'Имена и термины можно найти на странице кнопкой «Найти имена и термины» в окне расширения.'
+    : 'Термины переводятся так, как указано здесь. В запрос к модели попадают только термины, которые есть в переводимом тексте.';
+  if (!key || shownDrafts.has(key)) return;
+  shownDrafts.add(key);
+  const known = new Set(entries.map((e) => e.source.toLowerCase()));
+  const fresh = (await getGlossaryDraft(key)).filter((e) => !known.has(e.source.toLowerCase()));
+  for (const entry of fresh) addGlossaryRow(entry, false, true);
+  if (fresh.length > 0) updateGlossaryInfo(`найдено на странице: ${fresh.length} — проверьте, поправьте и нажмите «Сохранить»`);
+}
+
+/** Сохраняет все изменённые глоссарии; черновики показанных сайтов разобраны — удаляются. */
+async function saveGlossaries(): Promise<void> {
+  editedGlossaries.set(glossaryKey, readGlossary());
+  await Promise.all(
+    [...editedGlossaries].map(([key, entries]) => (key ? saveSiteGlossary(key, entries) : saveGlossary(entries))),
+  );
+  await Promise.all([...shownDrafts].map((site) => clearGlossaryDraft(site)));
+  const current = editedGlossaries.get(glossaryKey) ?? [];
+  editedGlossaries.clear();
+  await fillGlossarySelect(glossaryKey || null);
+  renderGlossary(cleanGlossary(current));
+}
+
+glossarySelect.addEventListener('change', () => void showGlossary(glossarySelect.value));
+glossaryClear.addEventListener('click', () => {
+  renderGlossary([]);
+  updateGlossaryInfo('нажмите «Сохранить», чтобы удалить глоссарий сайта');
+});
 
 // ---------- Горячая клавиша ----------
 
@@ -319,14 +405,16 @@ async function save(auto: AutoFields, invalid: string[], permission: Promise<boo
     maxBatchTokens: readBatchTokens(),
     ...auto,
   } as const;
-  const glossary = readGlossary();
+  const quality = {
+    useContext: useContextInput.checked,
+    ...(isStyleId(defaultStyleSelect.value) ? { style: defaultStyleSelect.value } : {}),
+  };
   await Promise.all([
-    saveSettings(modelField.hidden ? common : { ...common, model: modelSelect.value }),
-    saveGlossary(glossary),
+    saveSettings(modelField.hidden ? { ...common, ...quality } : { ...common, ...quality, model: modelSelect.value }),
+    saveGlossaries(),
   ]);
   autoSitesInput.value = auto.autoSites.join('\n');
   neverSitesInput.value = auto.neverSites.join('\n');
-  renderGlossary(glossary);
 
   const warnings: string[] = [];
   if (invalid.length > 0) warnings.push(`Не похоже на домен, пропущено: ${invalid.join(', ')}.`);
@@ -364,11 +452,22 @@ async function init(): Promise<void> {
   cacheEnabled.checked = settings.cacheEnabled;
   concurrencySelect.value = String(clampConcurrency(settings.concurrency));
   batchInput.value = settings.maxBatchTokens > 0 ? String(settings.maxBatchTokens) : '';
+  useContextInput.checked = settings.useContext;
+  defaultStyleSelect.replaceChildren(...STYLE_IDS.map((id) => option(id, STYLES[id].title)));
+  defaultStyleSelect.value = settings.style;
   updateBatchHint();
   autoSitesInput.value = settings.autoSites.join('\n');
   neverSitesInput.value = settings.neverSites.join('\n');
   renderAutoLangs(settings.autoLangs);
+  // options.html#glossary=<домен> — открыть глоссарий сайта (после поиска имён).
+  const hashSite = /^#glossary=(.+)$/.exec(location.hash)?.[1];
+  const site = hashSite ? normalizeHost(decodeURIComponent(hashSite)) : null;
   renderGlossary(await getGlossary());
+  await fillGlossarySelect(site);
+  if (site) {
+    await showGlossary(site);
+    $('glossary-section').scrollIntoView();
+  }
   void showShortcut();
   void refreshCacheInfo();
   await check();

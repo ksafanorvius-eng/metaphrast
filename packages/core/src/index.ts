@@ -5,6 +5,7 @@
  */
 export * from './batcher';
 export * from './cache';
+export * from './context';
 export * from './glossary';
 export * from './lang';
 export * from './llm-client';
@@ -12,5 +13,7 @@ export * from './markers';
 export * from './profiles';
 export * from './prompts';
 export * from './queue';
+export * from './styles';
+export * from './terms';
 export * from './translator';
 export * from './types';

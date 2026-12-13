@@ -1,7 +1,7 @@
 import { BUILD_ID } from '../shared/build';
-import { LANGUAGES } from '@lm-translate/core';
-import { sendToBackground, type ProgressMessage } from '../shared/messages';
-import { getSettings, isDisplayMode, saveSettings, siteOf } from '../shared/settings';
+import { LANGUAGES, STYLES, STYLE_IDS, isStyleId } from '@lm-translate/core';
+import { sendToBackground, type ProgressMessage, type TermsStatusMessage } from '../shared/messages';
+import { getSettings, isDisplayMode, saveSettings, siteOf, styleFor, withSiteStyle } from '../shared/settings';
 import type { ConnectionStatus } from '../shared/types';
 import { progressText } from './progress-text';
 
@@ -33,6 +33,11 @@ const modeSelect = $<HTMLSelectElement>('display-mode');
 const neverRow = $('never-row');
 const neverCheckbox = $<HTMLInputElement>('never-site');
 const siteHost = $('site-host');
+const styleBlock = $('style-block');
+const styleSelect = $<HTMLSelectElement>('style');
+const termsBlock = $('terms-block');
+const termsButton = $<HTMLButtonElement>('find-terms');
+const termsStatusText = $('terms-status');
 
 const STALE_WORKER =
   'Расширение пересобрано, но не перезагружено: service worker работает от старой сборки. ' +
@@ -135,6 +140,66 @@ async function stop(): Promise<void> {
   await command('stop');
 }
 
+// ---------- Поиск имён ----------
+
+let termsState: TermsStatusMessage['state'] = 'idle';
+
+function renderTerms(status: TermsStatusMessage): void {
+  termsState = status.state;
+  termsButton.textContent = status.state === 'running' ? 'Отменить поиск' : 'Найти имена и термины';
+  switch (status.state) {
+    case 'running':
+      termsStatusText.textContent = status.total > 0 ? `Ищу имена… ${status.done} из ${status.total}` : 'Ищу имена…';
+      break;
+    case 'done':
+      termsStatusText.replaceChildren(`Найдено: ${status.found}. `, openGlossaryLink(status.site));
+      break;
+    case 'error':
+      termsStatusText.textContent = status.error ?? 'Ошибка';
+      break;
+    default:
+      termsStatusText.textContent = '';
+  }
+}
+
+function openGlossaryLink(site: string | null): HTMLAnchorElement {
+  const link = document.createElement('a');
+  link.textContent = 'Открыть глоссарий';
+  link.addEventListener('click', () => {
+    const hash = site ? `#glossary=${encodeURIComponent(site)}` : '';
+    void chrome.tabs.create({ url: chrome.runtime.getURL(`options.html${hash}`) });
+  });
+  return link;
+}
+
+async function pollTerms(): Promise<void> {
+  if (tabId === null) return;
+  try {
+    renderTerms(await sendToBackground({ type: 'terms-status', tabId }));
+  } catch {
+    // service worker перезапускается
+  }
+}
+
+async function toggleTerms(): Promise<void> {
+  if (tabId === null) return;
+  termsButton.disabled = true;
+  try {
+    renderTerms(await sendToBackground({ type: termsState === 'running' ? 'cancel-terms' : 'find-terms', tabId }));
+  } catch (err) {
+    termsStatusText.textContent = String(err);
+  } finally {
+    termsButton.disabled = false;
+  }
+}
+
+/** Стиль перевода выбирается для сайта; совпадающий с общим не хранится. */
+async function setStyle(site: string, value: string): Promise<void> {
+  if (!isStyleId(value)) return;
+  const settings = await getSettings();
+  await saveSettings({ siteStyles: withSiteStyle(settings, site, value) });
+}
+
 /** «Никогда не переводить автоматически»: сайт в списке neverSites (поддомены тоже). */
 async function setNever(site: string, never: boolean): Promise<void> {
   const { neverSites } = await getSettings();
@@ -158,10 +223,20 @@ async function init(): Promise<void> {
     siteHost.textContent = site;
     neverCheckbox.checked = settings.neverSites.includes(site);
     neverCheckbox.addEventListener('change', () => void setNever(site, neverCheckbox.checked));
+
+    styleBlock.hidden = false;
+    $('style-host').textContent = site;
+    styleSelect.replaceChildren(...STYLE_IDS.map((id) => option(id, STYLES[id].title)));
+    styleSelect.value = styleFor(tab?.url, settings);
+    styleSelect.addEventListener('change', () => void setStyle(site, styleSelect.value));
+    termsBlock.hidden = tabId === null;
   }
 
-  await Promise.all([refreshStatus(), pollProgress()]);
-  setInterval(() => void pollProgress(), 500);
+  await Promise.all([refreshStatus(), pollProgress(), pollTerms()]);
+  setInterval(() => {
+    void pollProgress();
+    void pollTerms();
+  }, 500);
 }
 
 modelSelect.addEventListener('change', () => void saveSettings({ model: modelSelect.value }));
@@ -174,6 +249,7 @@ translateButton.addEventListener('click', () => void translate());
 originalButton.addEventListener('click', () => void command('show-original'));
 stopButton.addEventListener('click', () => void stop());
 refreshButton.addEventListener('click', () => void refreshStatus());
+termsButton.addEventListener('click', () => void toggleTerms());
 $('open-options').addEventListener('click', () => void chrome.runtime.openOptionsPage());
 
 void init();

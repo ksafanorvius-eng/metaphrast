@@ -122,16 +122,18 @@ export const OUTPUT_PER_INPUT_TOKEN = 2.6;
  * - Исходный текст вместе с переводом — в контекст модели. LM Studio делит контекст между параллельными
  *   запросами (замеры: 4 запроса по ~1000 токенов при контексте 8192 — «Context size has been exceeded»),
  *   поэтому каждому запросу достаётся 1/concurrency контекста (с запасом 10 % на промпт).
+ * - reserveTokens — место под предыдущие абзацы (контекст, ROADMAP шаг 3): они входят в запрос,
+ *   но не переводятся, поэтому вычитаются из доли контекста до деления на «вход + перевод».
  */
-export function batchTokensLimit(profile: ModelProfile, concurrency = 1): number {
+export function batchTokensLimit(profile: ModelProfile, concurrency = 1, reserveTokens = 0): number {
   const ratio = profile.outputPerInputToken ?? OUTPUT_PER_INPUT_TOKEN;
   const byOutput = (profile.params.max_tokens * 0.8) / ratio;
-  const byContext = (profile.contextLimit * 0.9) / Math.max(1, concurrency) / (1 + ratio);
+  const byContext = ((profile.contextLimit * 0.9) / Math.max(1, concurrency) - reserveTokens) / (1 + ratio);
   return Math.max(MIN_BATCH_TOKENS, Math.floor(Math.min(byOutput, byContext) / 100) * 100);
 }
 
 /** Размер пачки: из настроек (0 — из профиля), в пределах MIN_BATCH_TOKENS…batchTokensLimit. */
-export function effectiveBatchTokens(profile: ModelProfile, override: number, concurrency = 1): number {
+export function effectiveBatchTokens(profile: ModelProfile, override: number, concurrency = 1, reserveTokens = 0): number {
   const value = Number.isFinite(override) && override > 0 ? Math.round(override) : profile.maxBatchTokens;
-  return Math.min(batchTokensLimit(profile, concurrency), Math.max(MIN_BATCH_TOKENS, value));
+  return Math.min(batchTokensLimit(profile, concurrency, reserveTokens), Math.max(MIN_BATCH_TOKENS, value));
 }

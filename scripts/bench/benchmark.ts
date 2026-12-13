@@ -8,14 +8,25 @@
  *
  *   npm run bench -- --model hy-mt3-7b --batch 1000,2000 --temp 0.2,0.7
  *   npm run bench -- --model qwen3.8-27b --pages zh-news,ja-news
+ *   npm run bench -- --model hy-mt3-7b --pages fiction-en --batch 400 --context off,on --names scripts/bench/names-fiction-en.csv
+ *   npm run bench -- --model hy-mt3-7b --pages fiction-en --style normal,literary
+ *   npm run bench -- --model hy-mt3-7b --pages fiction-en,fiction-ja --terms --names-dir scripts/bench
  *
  * Результаты: bench-out/<метка>.json (всё) и bench-out/<метка>.md (сводка и переводы).
  */
+import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { JSDOM } from 'jsdom';
 import {
   PartsAssembler,
+  extractTerms,
+  findTerms,
+  glossaryFromCsv,
+  glossaryToCsv,
+  isStyleId,
+  pickBackground,
+  termsSourceText,
   estimateTokens,
   hasLetters,
   isAlreadyInLanguage,
@@ -27,7 +38,9 @@ import {
   translateBatch,
   type BatchItem,
   type BatchResult,
+  type GlossaryEntry,
   type ModelProfile,
+  type StyleId,
   type TranslateContext,
 } from '@lm-translate/core';
 import { collectBlocks, wrapRun } from '../../src/content/collector';
@@ -52,8 +65,27 @@ const { values: argv } = parseArgs({
     out: { type: 'string', default: 'bench-out' },
     /** Без запросов к модели: только как страницы делятся на пачки. */
     dry: { type: 'boolean', default: false },
+    /** Контекст предыдущих абзацев (ROADMAP шаг 3): off, on или оба через запятую. */
+    context: { type: 'string', default: 'off' },
+    /** Стили перевода через запятую: normal, literary, precise. */
+    style: { type: 'string', default: 'normal' },
+    /** Глоссарий (CSV), который передаётся модели. */
+    glossary: { type: 'string', default: '' },
+    /** Эталонный список имён (CSV): по нему считаются отклонения в переводе и полнота поиска имён. */
+    names: { type: 'string', default: '' },
+    /** Папка со списками имён names-<страница>.csv (вместо --names для нескольких страниц). */
+    'names-dir': { type: 'string', default: '' },
+    /** Вместо перевода — поиск имён и терминов (extractTerms). */
+    terms: { type: 'boolean', default: false },
   },
 });
+
+function list(text: string): string[] {
+  return text
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
 
 function numbers(text: string): number[] {
   return text
@@ -196,6 +228,44 @@ function flagsFor(source: string, translation: string, sourceLang: string, targe
   return flags;
 }
 
+// ---------- Имена ----------
+
+async function readGlossaryCsv(path: string): Promise<GlossaryEntry[]> {
+  return path ? glossaryFromCsv(await readFile(path, 'utf8')) : [];
+}
+
+/** Список имён для страницы: --names или <names-dir>/names-<страница>.csv. */
+async function namesFor(page: string): Promise<GlossaryEntry[]> {
+  if (argv.names) return readGlossaryCsv(argv.names);
+  const path = argv['names-dir'] ? `${argv['names-dir']}/names-${page}.csv` : '';
+  return path && existsSync(path) ? readGlossaryCsv(path) : [];
+}
+
+/** Основа слова для поиска с учётом падежных окончаний: без двух последних букв, но не короче трёх. */
+function stems(target: string): string[] {
+  return target
+    .toLowerCase()
+    .split(/[\s-]+/)
+    .filter((w) => w.length >= 3)
+    .map((w) => w.slice(0, Math.max(3, w.length - 2)));
+}
+
+/**
+ * Имена переведены не так, как в списке: блок содержит исходное имя, а в переводе нет основы
+ * каждого слова перевода из списка. Возвращает «имя → число отклонений».
+ */
+function nameDeviations(items: readonly ItemResult[], names: readonly GlossaryEntry[]): Map<string, number> {
+  const result = new Map<string, number>();
+  for (const item of items) {
+    if (!item.translation) continue;
+    const out = stripMarkers(item.translation).toLowerCase();
+    for (const name of findTerms([item.source], names)) {
+      if (!stems(name.target).every((stem) => out.includes(stem))) result.set(name.source, (result.get(name.source) ?? 0) + 1);
+    }
+  }
+  return result;
+}
+
 // ---------- Страница ----------
 
 interface PreparedPage {
@@ -297,6 +367,11 @@ interface ItemResult {
 interface RunResult {
   model: string;
   profile: string;
+  context: boolean;
+  style: StyleId;
+  /** Отклонения от списка имён (--names): всего и по именам. */
+  nameMisses: number | null;
+  nameMissesBy: Record<string, number>;
   page: string;
   sourceLang: string;
   batchTokens: number;
@@ -324,6 +399,12 @@ interface RunResult {
   items: ItemResult[];
 }
 
+interface Variant {
+  context: boolean;
+  style: StyleId;
+  glossary: GlossaryEntry[];
+}
+
 async function runPage(
   page: PreparedPage,
   model: string,
@@ -331,6 +412,7 @@ async function runPage(
   batchTokens: number,
   concurrency: number,
   repeat: number,
+  variant: Variant,
 ): Promise<RunResult> {
   const requests: RequestStat[] = [];
   const ctx: TranslateContext = {
@@ -340,8 +422,17 @@ async function runPage(
     sourceLang: page.sourceLang,
     targetLang: argv.target,
     fetchImpl: meteredFetch(requests),
+    style: variant.style,
+    glossary: variant.glossary,
   };
   const batches = makeBatches(page.items, batchTokens);
+  // Контекст — как в расширении: тексты, стоящие на странице перед первым блоком пачки.
+  const backgrounds = new Map<BatchItem[], string>();
+  let before = 0;
+  for (const batch of batches) {
+    backgrounds.set(batch, pickBackground(page.items.slice(0, before).map((i) => i.text)));
+    before += batch.length;
+  }
   const results: BatchResult = new Map();
   const errors: string[] = [];
   let failedBatches = 0;
@@ -354,7 +445,8 @@ async function runPage(
     while (next < batches.length) {
       const batch = batches[next++]!;
       try {
-        const done = await translateBatch(batch, ctx, () => (firstAt ??= performance.now() - t0));
+        const batchCtx = variant.context ? { ...ctx, background: backgrounds.get(batch) ?? '' } : ctx;
+        const done = await translateBatch(batch, batchCtx, () => (firstAt ??= performance.now() - t0));
         for (const [id, value] of done) results.set(id, value);
       } catch (err) {
         failedBatches++;
@@ -385,9 +477,15 @@ async function runPage(
   const decoding = requests.filter((r) => r.completionTokens > 1 && r.firstChunk !== null && r.end !== null);
   const decodeSeconds = decoding.reduce((acc, r) => acc + (r.end! - r.firstChunk!) / 1000, 0);
 
+  const names = await namesFor(page.name);
+  const misses = names.length ? nameDeviations(items, names) : null;
   return {
     model,
     profile: profile.id,
+    context: variant.context,
+    style: variant.style,
+    nameMisses: misses ? [...misses.values()].reduce((a, b) => a + b, 0) : null,
+    nameMissesBy: misses ? Object.fromEntries(misses) : {},
     page: page.name,
     sourceLang: page.sourceLang,
     batchTokens,
@@ -432,26 +530,31 @@ async function warmUp(model: string): Promise<void> {
 const fmt = (n: number | null, digits = 1): string => (n === null || !Number.isFinite(n) ? '—' : n.toFixed(digits));
 
 function configKey(r: RunResult): string {
-  return `${r.model} | ${r.profile} | ${r.batchTokens} | ${r.temperature} | ${r.concurrency}`;
+  return `${r.model} | ${r.profile} | ${r.batchTokens} | ${r.temperature} | ${r.concurrency} | ${variantLabel(r)}`;
+}
+
+function variantLabel(r: Pick<RunResult, 'context' | 'style'>): string {
+  return `${r.context ? 'контекст' : 'без контекста'}, ${r.style === 'normal' ? 'обычный' : r.style}`;
 }
 
 function summaryTables(runs: RunResult[]): string {
   const lines: string[] = [];
   lines.push('### По страницам', '');
   lines.push(
-    '| Модель | Профиль | Страница | Язык | Пачка | t° | Парал. | Блоков | Пачек | Запросов | Время, с | Первый, с | Ток. вход | Ток. выход | Генерация, ток/с | Реальные/оценка | Делений | Без меток | Подозр. | Ошибок |',
-    '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|',
+    '| Модель | Профиль | Вариант | Страница | Язык | Пачка | t° | Парал. | Блоков | Пачек | Запросов | Время, с | Первый, с | Ток. вход | Ток. выход | Генерация, ток/с | Реальные/оценка | Делений | Без меток | Подозр. | Ошибок | Имена не по списку |',
+    '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|',
   );
   for (const r of runs) {
+    const misses = r.nameMisses === null ? '—' : `${r.nameMisses}${r.nameMisses ? ` (${Object.entries(r.nameMissesBy).map(([n, c]) => `${n} ${c}`).join(', ')})` : ''}`;
     lines.push(
-      `| ${r.model} | ${r.profile} | ${r.page} | ${r.sourceLang} | ${r.batchTokens} | ${r.temperature} | ${r.concurrency} | ${r.blocks} | ${r.batches} | ${r.requests} | ${fmt(r.seconds)} | ${fmt(r.firstSeconds)} | ${r.promptTokens} | ${r.completionTokens}${r.reasoningTokens ? ` (${r.reasoningTokens} рассужд.)` : ''} | ${fmt(r.decodeSpeed, 0)} | ${fmt(r.estimateRatio, 2)} | ${r.splits} | ${r.markerFallbacks} | ${r.flagged} | ${r.failedBatches} |`,
+      `| ${r.model} | ${r.profile} | ${variantLabel(r)} | ${r.page} | ${r.sourceLang} | ${r.batchTokens} | ${r.temperature} | ${r.concurrency} | ${r.blocks} | ${r.batches} | ${r.requests} | ${fmt(r.seconds)} | ${fmt(r.firstSeconds)} | ${r.promptTokens} | ${r.completionTokens}${r.reasoningTokens ? ` (${r.reasoningTokens} рассужд.)` : ''} | ${fmt(r.decodeSpeed, 0)} | ${fmt(r.estimateRatio, 2)} | ${r.splits} | ${r.markerFallbacks} | ${r.flagged} | ${r.failedBatches} | ${misses} |`,
     );
   }
 
   lines.push('', '### Итого по настройкам (все страницы)', '');
   lines.push(
-    '| Модель | Профиль | Пачка | t° | Парал. | Время, с | Первый блок, с (среднее) | Ток. выход | Выход ток/с | Запросов | Делений | Без меток | Подозр. | Ошибок |',
-    '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|',
+    '| Модель | Профиль | Вариант | Пачка | t° | Парал. | Время, с | Первый блок, с (среднее) | Ток. выход | Выход ток/с | Запросов | Делений | Без меток | Подозр. | Ошибок |',
+    '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|',
   );
   const groups = new Map<string, RunResult[]>();
   for (const r of runs) groups.set(configKey(r), [...(groups.get(configKey(r)) ?? []), r]);
@@ -462,7 +565,7 @@ function summaryTables(runs: RunResult[]): string {
     const r0 = group[0]!;
     const seconds = total((r) => r.seconds);
     lines.push(
-      `| ${r0.model} | ${r0.profile} | ${r0.batchTokens} | ${r0.temperature} | ${r0.concurrency} | ${fmt(seconds)} | ${fmt(firsts.reduce((a, b) => a + b, 0) / Math.max(1, firsts.length))} | ${Math.round(total((r) => r.completionTokens))} | ${fmt(total((r) => r.completionTokens) / seconds, 0)} | ${fmt(total((r) => r.requests), 0)} | ${fmt(total((r) => r.splits), 0)} | ${fmt(total((r) => r.markerFallbacks), 0)} | ${fmt(total((r) => r.flagged), 0)} | ${fmt(total((r) => r.failedBatches), 0)} |`,
+      `| ${r0.model} | ${r0.profile} | ${variantLabel(r0)} | ${r0.batchTokens} | ${r0.temperature} | ${r0.concurrency} | ${fmt(seconds)} | ${fmt(firsts.reduce((a, b) => a + b, 0) / Math.max(1, firsts.length))} | ${Math.round(total((r) => r.completionTokens))} | ${fmt(total((r) => r.completionTokens) / seconds, 0)} | ${fmt(total((r) => r.requests), 0)} | ${fmt(total((r) => r.splits), 0)} | ${fmt(total((r) => r.markerFallbacks), 0)} | ${fmt(total((r) => r.flagged), 0)} | ${fmt(total((r) => r.failedBatches), 0)} |`,
     );
   }
   return lines.join('\n');
@@ -503,6 +606,21 @@ async function main(): Promise<void> {
     return;
   }
 
+  if (argv.terms) {
+    for (const model of argv.model!) {
+      await warmUp(model);
+      for (const name of pages) await runTerms(model, name, label);
+    }
+    return;
+  }
+
+  const contexts = list(argv.context).map((v) => v === 'on');
+  const styles = list(argv.style).filter(isStyleId);
+  const glossary = await readGlossaryCsv(argv.glossary);
+  const variants: Variant[] = contexts.flatMap((context) =>
+    styles.map((style) => ({ context, style, glossary })),
+  );
+
   for (const model of argv.model!) {
     await warmUp(model);
     const base = resolveProfile(model, argv.profile);
@@ -513,15 +631,18 @@ async function main(): Promise<void> {
         const profile: ModelProfile = { ...base, params: { ...base.params, temperature } };
         for (const concurrency of concurrencies) {
           for (let repeat = 1; repeat <= repeats; repeat++) {
-            for (const name of pages) {
-              const page = await preparePage(name, batchTokens, argv.target);
-              const run = await runPage(page, model, profile, batchTokens, concurrency, repeat);
-              runs.push(run);
-              console.log(
-                `${model} ${profile.id} пачка=${batchTokens} t=${temperature} парал.=${concurrency} #${repeat} ${name}: ` +
-                  `${fmt(run.seconds)} с, первый ${fmt(run.firstSeconds)} с, запросов ${run.requests}, ` +
-                  `делений ${run.splits}, без меток ${run.markerFallbacks}, подозр. ${run.flagged}, ошибок ${run.failedBatches}`,
-              );
+            for (const variant of variants) {
+              for (const name of pages) {
+                const page = await preparePage(name, batchTokens, argv.target);
+                const run = await runPage(page, model, profile, batchTokens, concurrency, repeat, variant);
+                runs.push(run);
+                console.log(
+                  `${model} ${profile.id} пачка=${batchTokens} t=${temperature} парал.=${concurrency} #${repeat} ${variantLabel(run)} ${name}: ` +
+                    `${fmt(run.seconds)} с, первый ${fmt(run.firstSeconds)} с, запросов ${run.requests}, ` +
+                    `делений ${run.splits}, без меток ${run.markerFallbacks}, подозр. ${run.flagged}, ошибок ${run.failedBatches}` +
+                    (run.nameMisses === null ? '' : `, имена не по списку ${run.nameMisses}`),
+                );
+              }
             }
           }
         }
@@ -534,6 +655,33 @@ async function main(): Promise<void> {
   await writeFile(`${argv.out}/${label}.json`, JSON.stringify(runs, null, 2));
   await writeFile(`${argv.out}/${label}.md`, `# Замеры: ${label}\n\n${summary}\n\n${reviewSection(runs)}`);
   console.log(`\n${summary}\n\nПодробно: ${argv.out}/${label}.md`);
+}
+
+/** Поиск имён и терминов на странице: что нашлось, полнота по списку имён, время. */
+async function runTerms(model: string, name: string, label: string): Promise<void> {
+  const base = resolveProfile(model, argv.profile);
+  const page = await preparePage(name, base.maxBatchTokens, argv.target);
+  const text = termsSourceText(page.items.map((i) => i.text));
+  const answers: string[] = [];
+  const t0 = performance.now();
+  const found = await extractTerms(text, {
+    baseUrl: argv.server,
+    model,
+    profile: base,
+    sourceLang: page.sourceLang,
+    targetLang: argv.target,
+  }, undefined, (chunk, answer) => answers.push(`### Кусок (${estimateTokens(chunk)} ток.)\n\n${chunk}\n\n**Ответ:**\n\n${answer}\n`));
+  const seconds = (performance.now() - t0) / 1000;
+  const names = await namesFor(name);
+  const foundSources = new Set(found.map((t) => t.source.toLowerCase()));
+  const hit = names.filter((n) => foundSources.has(n.source.toLowerCase()) || found.some((t) => t.source.toLowerCase().includes(n.source.toLowerCase())));
+  const missed = names.filter((n) => !hit.includes(n));
+  console.log(`\n${model} ${name}: ${fmt(seconds)} с, найдено ${found.length}` + (names.length ? `, из списка ${hit.length}/${names.length}` : ''));
+  for (const t of found) console.log(`  ${t.source} → ${t.target}`);
+  if (missed.length) console.log(`  не найдены: ${missed.map((n) => n.source).join(', ')}`);
+  await mkdir(argv.out, { recursive: true });
+  await writeFile(`${argv.out}/${label}-${name}-terms.csv`, glossaryToCsv(found));
+  await writeFile(`${argv.out}/${label}-${name}-terms.md`, answers.join('\n'));
 }
 
 main().catch((err: unknown) => {

@@ -59,6 +59,24 @@ export interface CacheClearRequest {
   type: 'cache-clear';
 }
 
+/** Найти имена и термины на странице вкладки (ROADMAP шаг 3); результат — черновик глоссария сайта. */
+export interface FindTermsMessage {
+  type: 'find-terms';
+  tabId: number;
+}
+
+/** Ход поиска имён во вкладке. */
+export interface TermsStatusRequest {
+  type: 'terms-status';
+  tabId: number;
+}
+
+/** Прервать поиск имён во вкладке. */
+export interface CancelTermsMessage {
+  type: 'cancel-terms';
+  tabId: number;
+}
+
 export type RequestMessage =
   | GetStatusMessage
   | CheckServerMessage
@@ -69,7 +87,10 @@ export type RequestMessage =
   | ToggleMessage
   | TranslateSelectionMessage
   | CacheInfoRequest
-  | CacheClearRequest;
+  | CacheClearRequest
+  | FindTermsMessage
+  | TermsStatusRequest
+  | CancelTermsMessage;
 
 // ---------- service worker → popup/options (ответы) ----------
 
@@ -96,6 +117,20 @@ export interface CacheInfoMessage {
   error: string | null;
 }
 
+/**
+ * Поиск имён во вкладке: idle — не запускался или отменён; done — черновик сохранён
+ * (found — сколько найдено), error — текст ошибки.
+ */
+export interface TermsStatusMessage {
+  type: 'terms-status';
+  state: 'idle' | 'running' | 'done' | 'error';
+  site: string | null;
+  done: number;
+  total: number;
+  found: number;
+  error: string | null;
+}
+
 export interface ResponseMap {
   'get-status': StatusMessage;
   'check-server': StatusMessage;
@@ -107,6 +142,9 @@ export interface ResponseMap {
   'translate-selection': ProgressMessage;
   'cache-info': CacheInfoMessage;
   'cache-clear': CacheInfoMessage;
+  'find-terms': TermsStatusMessage;
+  'terms-status': TermsStatusMessage;
+  'cancel-terms': TermsStatusMessage;
 }
 
 /**
@@ -132,6 +170,8 @@ export interface ContentStartMessage {
   targetLang: string;
   maxBatchTokens: number;
   displayMode: DisplayMode;
+  /** Передавать с пачкой предыдущие абзацы (контекст). */
+  useContext: boolean;
 }
 
 /** Перевести выделенный текст и показать карточку рядом с выделением. */
@@ -155,12 +195,27 @@ export interface ContentStopMessage {
   type: 'lmt-stop';
 }
 
+/** Текст страницы для поиска имён: исходные тексты блоков по порядку (ответ — PageText). */
+export interface ContentCollectTextMessage {
+  type: 'lmt-collect-text';
+  targetLang: string;
+}
+
+export interface PageText {
+  /** Адрес страницы (для глоссария сайта). */
+  url: string;
+  sourceLang: string;
+  /** Исходные тексты блоков в порядке документа (с метками <1>…</1>). */
+  paragraphs: string[];
+}
+
 export type ContentCommand =
   | ContentStartMessage
   | ContentShowOriginalMessage
   | ContentGetProgressMessage
   | ContentStopMessage
-  | ContentSelectionMessage;
+  | ContentSelectionMessage
+  | ContentCollectTextMessage;
 
 // ---------- порт content ↔ service worker (chrome.runtime.connect) ----------
 
@@ -175,6 +230,8 @@ export interface TranslateBatchMessage {
   items: BatchItem[];
   sourceLang: string;
   targetLang: string;
+  /** Предыдущие абзацы страницы (pickBackground); нет поля — контекст выключен. */
+  background?: string;
 }
 
 /** Пачка вошла в зону видимости или ушла из неё, пока ждала в очереди. */

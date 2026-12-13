@@ -6,7 +6,10 @@ import {
   normalizeServerUrl,
   shouldAutoTranslate,
   siteOf,
+  styleFor,
+  withSiteStyle,
 } from '../../src/shared/settings';
+import { mergeGlossaries } from '../../src/shared/glossary-storage';
 
 describe('normalizeServerUrl', () => {
   it('оставляет корректный адрес без изменений', () => {
@@ -109,5 +112,45 @@ describe('clampConcurrency', () => {
     expect(clampConcurrency(Number.NaN)).toBe(1);
     expect(clampConcurrency('3')).toBe(1);
     expect(clampConcurrency(undefined)).toBe(1);
+  });
+});
+
+describe('стиль перевода для сайта (ROADMAP шаг 3)', () => {
+  const settings = { style: 'normal' as const, siteStyles: { 'ranobe.example': 'literary' as const, 'docs.example': 'precise' as const } };
+
+  it('выбранный для сайта, иначе общий', () => {
+    expect(styleFor('https://ranobe.example/book/1', settings)).toBe('literary');
+    expect(styleFor('https://www.docs.example/guide', settings)).toBe('precise');
+    expect(styleFor('https://news.example/', settings)).toBe('normal');
+    expect(styleFor('https://news.example/', { ...settings, style: 'precise' })).toBe('precise');
+    expect(styleFor(undefined, settings)).toBe('normal');
+    expect(styleFor('chrome://newtab/', settings)).toBe('normal');
+  });
+
+  it('ключи прототипа и мусор в хранилище не ломают выбор', () => {
+    expect(styleFor('https://constructor/', settings)).toBe('normal');
+    expect(styleFor('https://bad.example/', { style: 'normal', siteStyles: { 'bad.example': 'x' as never } })).toBe('normal');
+  });
+
+  it('withSiteStyle: стиль, совпадающий с общим, не хранится', () => {
+    expect(withSiteStyle(settings, 'ranobe.example', 'normal')).toEqual({ 'docs.example': 'precise' });
+    expect(withSiteStyle(settings, 'new.example', 'literary')).toEqual({ ...settings.siteStyles, 'new.example': 'literary' });
+  });
+});
+
+describe('глоссарий сайта вместе с общим', () => {
+  it('при совпадении термина побеждает сайт, остальные термины общего остаются', () => {
+    expect(
+      mergeGlossaries(
+        [
+          { source: 'API', target: 'API' },
+          { source: 'Mara', target: 'Мэра' },
+        ],
+        [{ source: 'mara', target: 'Мара' }],
+      ),
+    ).toEqual([
+      { source: 'API', target: 'API' },
+      { source: 'mara', target: 'Мара' },
+    ]);
   });
 });

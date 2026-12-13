@@ -26,7 +26,9 @@
     a { color: #0969da; cursor: pointer; }
     .check { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; color: inherit; }
     .check input { margin: 0; }
-    #site-host { font-weight: 600; overflow-wrap: anywhere; }
+    #site-host, #style-host { font-weight: 600; overflow-wrap: anywhere; }
+    .terms { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+    .terms-status { color: #59636e; flex: 1; min-width: 120px; }
     [hidden] { display: none !important; }
   </style>
 </head>
@@ -56,6 +58,11 @@
     </select>
   </div>
 
+  <div id="style-block" class="field" hidden>
+    <label for="style">Стиль для <span id="style-host"></span></label>
+    <select id="style"></select>
+  </div>
+
   <div class="buttons">
     <button id="translate" class="primary" type="button">Перевести страницу</button>
     <button id="show-original" type="button" disabled>Показать оригинал</button>
@@ -69,6 +76,11 @@
 
   <div id="progress" hidden></div>
   <div id="error" class="error" hidden></div>
+
+  <div id="terms-block" class="terms" hidden>
+    <button id="find-terms" type="button">Найти имена и термины</button>
+    <span id="terms-status" class="terms-status"></span>
+  </div>
 
   <div class="actions">
     <button id="refresh" type="button">Обновить</button>

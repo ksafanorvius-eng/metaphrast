@@ -4,6 +4,7 @@
  * - GET  /v1/models            → одна модель `hy-mt3-mock` (профиль Hy-MT3 выбирается автоматически)
  * - POST /v1/chat/completions  → предсказуемый «перевод» `[RU] исходный текст`, метки и разделители сохраняются;
  *                                термины глоссария из промпта заменяются на их перевод;
+ *                                поиск имён (json_schema «terms») — слова с заглавной буквы из текста;
  *                                поддерживает stream: true, задержку, потерю меток и ошибку 500
  * - GET  /fixtures/<файл>      → тестовые страницы из tests/fixtures
  *
@@ -74,7 +75,20 @@ function fakeTranslate(text: string, config: MockConfig, terms: Terms = []): str
 interface ChatBody {
   messages?: { role: string; content: string }[];
   stream?: boolean;
-  response_format?: unknown;
+  response_format?: { json_schema?: { name?: string } };
+}
+
+/** Текст из промпта поиска имён: Personalization (Hy-MT3) или user-сообщение (JSON-профиль). */
+function termsSource(user: string): string {
+  const match = /^\[Source Text\]\n([\s\S]*)\n\n\[Translation Tasks\]/.exec(user);
+  return match ? match[1]! : user;
+}
+
+/** «Имена»: слова и сочетания с заглавной буквы (не короче 4 знаков), перевод — `имя (рус.)`. */
+function fakeTerms(text: string): string {
+  const names = new Set(text.match(/\b[A-Z][a-z]+(?: [A-Z][a-z]+)*\b/g) ?? []);
+  const terms = [...names].filter((n) => n.length >= 4).map((source) => ({ source, target: `${source} (рус.)` }));
+  return JSON.stringify({ terms });
 }
 
 /** Ответ модели на запрос: Hy-MT3 (текст после инструкции, части через %%) или JSON-режим. */
@@ -83,13 +97,18 @@ function answer(body: ChatBody, config: MockConfig): { input: string; output: st
   const user = messages[messages.length - 1]?.content ?? '';
   const prompt = messages.map((m) => m.content).join('\n');
   const terms = termsOf(prompt);
+  if (body.response_format?.json_schema?.name === 'terms') {
+    const input = termsSource(user);
+    return { input, output: fakeTerms(input), prompt };
+  }
   if (body.response_format) {
     const json = JSON.parse(user.replace(/\n\/no_think$/, '')) as { items: { id: number; text: string }[] };
     const items = json.items.map(({ id, text }) => ({ id, text: fakeTranslate(text, config, terms) }));
     return { input: user, output: JSON.stringify({ items }), prompt };
   }
   // Текст — после последней пустой строки: перед инструкцией может стоять блок терминов.
-  const input = user.slice(user.lastIndexOf('\n\n') + 2);
+  // В шаблоне с контекстом (Structured Data 2) у одного блока ещё заголовок «[Source Text]».
+  const input = user.slice(user.lastIndexOf('\n\n') + 2).replace(/^(?:\[Source Text\]|【待翻译文本】)\n/, '');
   return {
     input,
     prompt,

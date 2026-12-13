@@ -114,3 +114,18 @@ describe('translateAndStore', () => {
     expect(onCacheError).toHaveBeenCalledOnce();
   });
 });
+
+describe('стиль в ключе кэша (ROADMAP шаг 3)', () => {
+  it('перевод в художественном стиле не находится для обычного и наоборот', async () => {
+    const cache = makeCache();
+    const fetchImpl = makeFetch();
+    const { work } = await lookupCached(items, { profile, model: 'gemma-3-12b', targetLang: 'ru', style: 'literary', cache });
+    await translateAndStore(work, { ...context(fetchImpl), style: 'literary' }, () => {}, { cache });
+    await settle();
+    const literary = await lookupCached(items, { profile, model: 'gemma-3-12b', targetLang: 'ru', style: 'literary', cache });
+    expect(literary.hits.size).toBe(2);
+    expect((await lookup(cache)).hits.size).toBe(0);
+    const normal = await lookupCached(items, { profile, model: 'gemma-3-12b', targetLang: 'ru', style: 'normal', cache });
+    expect(normal.hits.size).toBe(0);
+  });
+});

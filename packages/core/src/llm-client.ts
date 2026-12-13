@@ -1,3 +1,4 @@
+import { pickBackground } from './context';
 import { findTerms, type GlossaryEntry } from './glossary';
 import { plainFallback, validateMarkers } from './markers';
 import { HY_DELIMITER, type ModelProfile } from './profiles';
@@ -8,6 +9,7 @@ import {
   type ChatMessage,
   type JsonItem,
 } from './prompts';
+import { activeStyle, type StyleId } from './styles';
 import type { BatchItem, ModelInfo } from './types';
 
 export type LlmErrorKind = 'network' | 'timeout' | 'http' | 'context' | 'bad-response' | 'no-models' | 'aborted';
@@ -388,6 +390,23 @@ export interface TranslateContext extends RequestOptions {
   targetLang: string;
   /** Глоссарий целиком; в каждый запрос попадают только термины из его текстов. */
   glossary?: readonly GlossaryEntry[];
+  /**
+   * Предыдущие абзацы страницы (pickBackground). undefined — контекст выключен; строка (даже пустая) —
+   * включён: тогда и повтор отдельного блока, и вторая половина поделённой пачки получают в контекст
+   * блоки, стоящие перед ними в пачке.
+   */
+  background?: string;
+  /** Стиль перевода (normal — как без стиля). */
+  style?: StyleId;
+}
+
+/**
+ * Контекст для блоков, стоящих в пачке после других: фон пачки и тексты перед ними.
+ * Если контекст выключен — ctx без изменений.
+ */
+function withPrevious(ctx: TranslateContext, before: readonly BatchItem[]): TranslateContext {
+  if (ctx.background === undefined || before.length === 0) return ctx;
+  return { ...ctx, background: pickBackground([ctx.background, ...before.map((i) => i.text)]) };
 }
 
 /**
@@ -440,8 +459,9 @@ export async function translateBatch(items: readonly BatchItem[], ctx: Translate
 
   for (const { item, text } of broken.values()) {
     const retry: { text?: string } = {};
+    const index = items.indexOf(item);
     try {
-      await translateRaw([item], ctx, (_item, t) => (retry.text = t));
+      await translateRaw([item], withPrevious(ctx, items.slice(0, Math.max(0, index))), (_item, t) => (retry.text = t));
     } catch (err) {
       if (isAbort(err)) throw err;
     }
@@ -462,14 +482,17 @@ function translateRaw(items: readonly BatchItem[], ctx: TranslateContext, emit: 
 }
 
 function requestBody(ctx: TranslateContext, messages: ChatMessage[], extra: Record<string, unknown> = {}): Record<string, unknown> {
-  return { model: ctx.model, messages, ...ctx.profile.params, ...extra };
+  return { model: ctx.model, messages, ...ctx.profile.params, ...activeStyle(ctx.style)?.params, ...extra };
 }
 
 async function translateDelimited(items: readonly BatchItem[], ctx: TranslateContext, emit: Emit): Promise<void> {
   const delimiter = ctx.profile.delimiter ?? HY_DELIMITER;
   const texts = items.map((i) => i.text);
   const strict = needsStrictDelimiter(texts, delimiter);
-  const prompt = buildHyPrompt(texts, ctx.sourceLang, ctx.targetLang, delimiter, findTerms(texts, ctx.glossary ?? []));
+  const prompt = buildHyPrompt(texts, ctx.sourceLang, ctx.targetLang, delimiter, findTerms(texts, ctx.glossary ?? []), {
+    background: ctx.background,
+    style: ctx.style,
+  });
 
   // Стриминг: часть отдаётся, как только после неё пришёл разделитель.
   const shown: string[] = [];
@@ -528,7 +551,7 @@ async function translateHalves(
 ): Promise<void> {
   const middle = Math.ceil(items.length / 2);
   await translate(items.slice(0, middle), ctx, emit);
-  await translate(items.slice(middle), ctx, emit);
+  await translate(items.slice(middle), withPrevious(ctx, items.slice(0, middle)), emit);
 }
 
 async function translateJson(
@@ -544,7 +567,10 @@ async function translateJson(
     items.map((i) => i.text),
     ctx.glossary ?? [],
   );
-  const messages = buildGeneralMessages(local, ctx.sourceLang, ctx.targetLang, suffix, terms);
+  const messages = buildGeneralMessages(local, ctx.sourceLang, ctx.targetLang, suffix, terms, {
+    background: ctx.background,
+    style: ctx.style,
+  });
   const body = requestBody(ctx, messages, {
     response_format: {
       type: 'json_schema',

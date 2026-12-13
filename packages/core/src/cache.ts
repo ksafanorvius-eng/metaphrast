@@ -36,6 +36,7 @@ export interface CacheOptions {
 /**
  * @param terms — подпись терминов глоссария, найденных в блоке (glossary.termsSignature).
  *   Пустая строка не меняет ключ: записи, сделанные без глоссария, остаются в силе.
+ * @param style — стиль перевода; '' и 'normal' ключ не меняют.
  */
 export async function cacheKey(
   profileId: string,
@@ -43,9 +44,12 @@ export async function cacheKey(
   targetLang: string,
   text: string,
   terms = '',
+  style = '',
 ): Promise<string> {
   const parts = [profileId, model, targetLang, text];
   if (terms) parts.push(terms);
+  // С префиксом: подпись терминов не бывает такой, поэтому ключи «термины» и «стиль» не совпадут.
+  if (style && style !== 'normal') parts.push(`\u0001style=${style}`);
   const data = new TextEncoder().encode(parts.join('\u0000'));
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
   return Array.from(hash, (b) => b.toString(16).padStart(2, '0')).join('');

@@ -1,29 +1,36 @@
 import {
+  BACKGROUND_MAX_TOKENS,
   LlmError,
   TaskQueue,
   TranslationCache,
+  cleanGlossary,
   effectiveBatchTokens,
+  extractTerms,
   listModels,
   lookupCached,
   normalizeLangCode,
   resolveProfile,
+  termsSourceText,
   translateAndStore,
   type GlossaryEntry,
   type ModelInfo,
   type ModelProfile,
+  type StyleId,
   type WorkItem,
 } from '@lm-translate/core';
 import { BUILD_ID } from '../shared/build';
-import { getGlossary } from '../shared/glossary-storage';
+import { getGlossaryDraft, glossaryForSite, saveGlossaryDraft } from '../shared/glossary-storage';
 import {
   PORT_NAME,
   isFromExtensionPage,
   type CacheInfoMessage,
   type ContentCommand,
   type ContentToWorker,
+  type PageText,
   type ProgressMessage,
   type RequestMessage,
   type ResponseMap,
+  type TermsStatusMessage,
   type TranslateBatchMessage,
   type WorkerToContent,
 } from '../shared/messages';
@@ -33,6 +40,8 @@ import {
   getSettings,
   normalizeServerUrl,
   shouldAutoTranslate,
+  siteOf,
+  styleFor,
   type Settings,
 } from '../shared/settings';
 import type { ConnectionStatus, TranslationProgress } from '../shared/types';
@@ -136,7 +145,9 @@ async function translationSetup(): Promise<{ settings: Settings; maxBatchTokens:
   const { model } = await resolveBackend(settings, true);
   const profile = resolveProfile(model, settings.profile);
   const concurrency = clampConcurrency(settings.concurrency);
-  return { settings, maxBatchTokens: effectiveBatchTokens(profile, settings.maxBatchTokens, concurrency) };
+  // Контекст входит в запрос, но не переводится: под него оставляется место в доле контекста модели.
+  const reserve = settings.useContext ? BACKGROUND_MAX_TOKENS : 0;
+  return { settings, maxBatchTokens: effectiveBatchTokens(profile, settings.maxBatchTokens, concurrency, reserve) };
 }
 
 async function startTranslation(tabId: number): Promise<ProgressMessage> {
@@ -156,6 +167,7 @@ async function startTranslation(tabId: number): Promise<ProgressMessage> {
       targetLang: setup.settings.targetLang,
       maxBatchTokens: setup.maxBatchTokens,
       displayMode: setup.settings.displayMode,
+      useContext: setup.settings.useContext,
     });
     return progressReply(progress);
   } catch (err) {
@@ -226,8 +238,106 @@ async function stopTranslation(tabId: number): Promise<ProgressMessage> {
     if (port.sender?.tab?.id === tabId) cancelled += queue.cancelOwner(port);
   }
   console.info(LOG, `Стоп во вкладке ${tabId}: отменено пачек — ${cancelled}.`);
+  cancelTerms(tabId);
   return forwardToTab(tabId, { type: 'lmt-stop' });
 }
+
+// ---------- Поиск имён и терминов (ROADMAP шаг 3) ----------
+
+interface TermsJob {
+  state: TermsStatusMessage['state'];
+  site: string | null;
+  done: number;
+  total: number;
+  found: number;
+  error: string | null;
+}
+
+/** Поиск имён по вкладкам (в памяти: после перезапуска service worker ход поиска не нужен). */
+const termsJobs = new Map<number, TermsJob>();
+
+/** Владелец задачи поиска в общей очереди: запросы к модели делят её с переводом. */
+const termsOwner = (tabId: number): string => `terms:${tabId}`;
+
+function termsStatus(tabId: number): TermsStatusMessage {
+  const job = termsJobs.get(tabId) ?? { state: 'idle', site: null, done: 0, total: 0, found: 0, error: null };
+  return { type: 'terms-status', ...job };
+}
+
+function cancelTerms(tabId: number): TermsStatusMessage {
+  queue.cancelOwner(termsOwner(tabId));
+  const job = termsJobs.get(tabId);
+  if (job?.state === 'running') termsJobs.set(tabId, { ...job, state: 'idle' });
+  return termsStatus(tabId);
+}
+
+function termsError(tabId: number, error: string): TermsStatusMessage {
+  termsJobs.set(tabId, { state: 'error', site: null, done: 0, total: 0, found: 0, error });
+  return termsStatus(tabId);
+}
+
+/**
+ * Модель выписывает имена и термины со страницы. Найденное (кроме уже известного по глоссариям)
+ * добавляется в черновик глоссария сайта, и открывается страница настроек, где его можно поправить.
+ */
+async function findTerms(tabId: number): Promise<TermsStatusMessage> {
+  if (termsJobs.get(tabId)?.state === 'running') return termsStatus(tabId);
+  let settings: Settings;
+  let backend: Backend;
+  try {
+    settings = await getSettings();
+    backend = await resolveBackend(settings, true);
+  } catch (err) {
+    return termsError(tabId, errorText(err));
+  }
+  const injectError = await ensureInjected(tabId);
+  if (injectError) return termsError(tabId, injectError);
+  let page: PageText;
+  try {
+    page = (await chrome.tabs.sendMessage(tabId, { type: 'lmt-collect-text', targetLang: settings.targetLang } satisfies ContentCommand)) as PageText;
+  } catch (err) {
+    return termsError(tabId, `Страница не ответила: ${String(err)}`);
+  }
+  const site = siteOf(page.url);
+  if (!site) return termsError(tabId, 'Глоссарий сайта можно составить только для страниц http и https.');
+  const text = termsSourceText(page.paragraphs);
+  if (!text) return termsError(tabId, 'На странице нет текста для перевода.');
+
+  const job: TermsJob = { state: 'running', site, done: 0, total: 0, found: 0, error: null };
+  termsJobs.set(tabId, job);
+  queue.push(termsOwner(tabId), 'terms', 'low', async (signal) => {
+    try {
+      const known = await glossaryForSite(site);
+      const found = await extractTerms(
+        text,
+        {
+          baseUrl: backend.serverUrl,
+          model: backend.model,
+          profile: resolveProfile(backend.model, settings.profile),
+          sourceLang: page.sourceLang,
+          targetLang: settings.targetLang,
+          glossary: known,
+          signal,
+        },
+        (done, total) => Object.assign(job, { done, total }),
+      );
+      // К прежнему черновику (если его ещё не разобрали) добавляются новые находки.
+      await saveGlossaryDraft(site, cleanGlossary([...(await getGlossaryDraft(site)), ...found]));
+      Object.assign(job, { state: 'done', found: found.length });
+      await chrome.tabs.create({ url: chrome.runtime.getURL(`options.html#glossary=${encodeURIComponent(site)}`) });
+    } catch (err) {
+      if (signal.aborted) return;
+      if (!(err instanceof LlmError)) console.error(LOG, err);
+      Object.assign(job, { state: 'error', error: errorText(err) });
+    }
+  });
+  return termsStatus(tabId);
+}
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+  cancelTerms(tabId);
+  termsJobs.delete(tabId);
+});
 
 // ---------- Кэш ----------
 
@@ -276,6 +386,12 @@ async function handleMessage(message: RequestMessage): Promise<ResponseMap[Reque
         console.error(LOG, err);
       }
       return cacheInfo();
+    case 'find-terms':
+      return findTerms(message.tabId);
+    case 'terms-status':
+      return termsStatus(message.tabId);
+    case 'cancel-terms':
+      return cancelTerms(message.tabId);
   }
 }
 
@@ -302,7 +418,8 @@ function setKeepAlive(busy: boolean): void {
   }
 }
 
-const queue = new TaskQueue<chrome.runtime.Port>(1, setKeepAlive);
+/** Владелец задачи — порт вкладки (перевод) или строка termsOwner(tabId) (поиск имён). */
+const queue = new TaskQueue<chrome.runtime.Port | string>(1, setKeepAlive);
 
 function post(port: chrome.runtime.Port, message: WorkerToContent): void {
   try {
@@ -317,6 +434,12 @@ interface BatchContext {
   profile: ModelProfile;
   cacheEnabled: boolean;
   glossary: GlossaryEntry[];
+  style: StyleId;
+}
+
+/** Адрес страницы, открывшей порт (content script работает только в главном фрейме). */
+function pageUrl(port: chrome.runtime.Port): string | undefined {
+  return port.sender?.url ?? port.sender?.tab?.url;
 }
 
 /**
@@ -327,7 +450,8 @@ async function acceptBatch(port: chrome.runtime.Port, batch: TranslateBatchMessa
   if (isStopped(port)) return; // страница сама вернёт блоки в очередь, когда узнает о стопе
   let context: BatchContext;
   try {
-    const [settings, glossary] = await Promise.all([getSettings(), getGlossary()]);
+    const url = pageUrl(port);
+    const [settings, glossary] = await Promise.all([getSettings(), glossaryForSite(siteOf(url))]);
     const backend = await resolveBackend(settings);
     queue.setConcurrency(clampConcurrency(settings.concurrency));
     context = {
@@ -335,6 +459,7 @@ async function acceptBatch(port: chrome.runtime.Port, batch: TranslateBatchMessa
       profile: resolveProfile(backend.model, settings.profile),
       cacheEnabled: settings.cacheEnabled,
       glossary,
+      style: styleFor(url, settings),
     };
   } catch (err) {
     post(port, { type: 'batch-error', batchId: batch.batchId, error: errorText(err) });
@@ -346,6 +471,7 @@ async function acceptBatch(port: chrome.runtime.Port, batch: TranslateBatchMessa
     model: context.backend.model,
     targetLang: batch.targetLang,
     glossary: context.glossary,
+    style: context.style,
     cache: context.cacheEnabled ? cache : null,
     onCacheError: (err) => console.warn(LOG, 'Кэш недоступен, перевожу без него:', err),
   });
@@ -366,7 +492,7 @@ async function runBatch(
   port: chrome.runtime.Port,
   batch: TranslateBatchMessage,
   work: WorkItem[],
-  { backend, profile, cacheEnabled, glossary }: BatchContext,
+  { backend, profile, cacheEnabled, glossary, style }: BatchContext,
   signal: AbortSignal,
 ): Promise<void> {
   try {
@@ -379,6 +505,8 @@ async function runBatch(
         sourceLang: batch.sourceLang,
         targetLang: batch.targetLang,
         glossary,
+        style,
+        ...(batch.background !== undefined ? { background: batch.background } : {}),
         signal,
       },
       (id, text, plain) => post(port, { type: 'batch-part', batchId: batch.batchId, id, text, plain }),

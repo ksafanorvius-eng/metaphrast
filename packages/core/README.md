@@ -11,13 +11,16 @@
 | `llm-client` | `listModels`, `translateBatch` (стриминг, ретраи, деление пачки, проверка меток), `LlmError` |
 | `translator` | `lookupCached` → `translateAndStore`: «найти в кэше → перевести остальное → записать в кэш» |
 | `profiles` | `PROFILES`, `resolveProfile`, `effectiveBatchTokens`, `batchTokensLimit` |
-| `prompts` | шаблоны Hy-MT3 (дословно из README Hy-MT3) и JSON-промпт для универсальных моделей |
+| `prompts` | шаблоны Hy-MT3 (дословно из README Hy-MT3: Default, Delimiters, Terminology, Structured Data 2, Style, Personalization) и JSON-промпты |
 | `batcher` | `makeBatches`, `splitLongText`, `PartsAssembler` |
 | `markers` | метки `<1>…</1>` / `<x2/>`: `tokenize`, `validateMarkers`, `stripMarkers`, `plainFallback` |
 | `lang` | `LANGUAGES`, `languageName`, `normalizeLangCode`, `estimateTokens`, `isAlreadyInLanguage` |
 | `glossary` | `findTerms`, `termsSignature`, CSV (хранение — у потребителя) |
 | `cache` | `TranslationCache` (IndexedDB, LRU 50 МБ; фабрику IndexedDB можно передать), `cacheKey` |
 | `queue` | `TaskQueue<Owner>`: приоритеты, параллельность, отмена по владельцу |
+| `context` | `pickBackground`: 1–2 предыдущих абзаца как контекст пачки |
+| `styles` | `STYLES`: обычный, художественный, точный (описания для промптов, параметры) |
+| `terms` | `extractTerms`: модель выписывает имена и термины для глоссария; `parseTerms`, `filterTerms` |
 
 ## Правила
 

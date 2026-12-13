@@ -82,3 +82,17 @@ describe('TranslationCache', () => {
     expect((await cache.stats()).bytes).toBeLessThanOrEqual(600);
   });
 });
+
+describe('cacheKey: стиль (ROADMAP шаг 3)', () => {
+  it('normal и пустой стиль ключ не меняют, другие стили — меняют', async () => {
+    const plain = await cacheKey('hy-mt3-7b', 'm', 'ru', 'Hello');
+    expect(await cacheKey('hy-mt3-7b', 'm', 'ru', 'Hello', '', 'normal')).toBe(plain);
+    const literary = await cacheKey('hy-mt3-7b', 'm', 'ru', 'Hello', '', 'literary');
+    const precise = await cacheKey('hy-mt3-7b', 'm', 'ru', 'Hello', '', 'precise');
+    expect(new Set([plain, literary, precise]).size).toBe(3);
+  });
+
+  it('стиль и термины не путаются между собой', async () => {
+    expect(await cacheKey('g', 'm', 'ru', 'x', 'literary')).not.toBe(await cacheKey('g', 'm', 'ru', 'x', '', 'literary'));
+  });
+});

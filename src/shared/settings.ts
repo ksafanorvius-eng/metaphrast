@@ -1,4 +1,4 @@
-import type { ProfileId } from '@lm-translate/core';
+import { isStyleId, type ProfileId, type StyleId } from '@lm-translate/core';
 
 /** Настройки пользователя в chrome.storage.sync. */
 export interface Settings {
@@ -24,6 +24,12 @@ export interface Settings {
   concurrency: number;
   /** Размер пачки в токенах; 0 — из профиля модели. */
   maxBatchTokens: number;
+  /** Передавать модели 1–2 предыдущих абзаца как контекст (ROADMAP шаг 3). */
+  useContext: boolean;
+  /** Стиль перевода для сайтов, которым его не выбирали. */
+  style: StyleId;
+  /** Стиль, выбранный для сайта в popup: домен → стиль. */
+  siteStyles: Record<string, StyleId>;
 }
 
 export type DisplayMode = 'replace' | 'dual';
@@ -45,6 +51,10 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   // 2, а не 1 из SPEC: замеры этапа 5 — в 1,6–1,7 раза быстрее, контекст 8192 выдерживает (docs/benchmark.md).
   concurrency: 2,
   maxBatchTokens: 0,
+  // Замер шага 3: с контекстом меньше ошибок рода и обращений в начале пачки, время то же (docs/benchmark.md).
+  useContext: true,
+  style: 'normal',
+  siteStyles: {},
 };
 
 export const MAX_CONCURRENCY = 4;
@@ -123,6 +133,24 @@ export function siteOf(url: string | undefined): string | null {
   } catch {
     return null;
   }
+}
+
+// ---------- Стиль ----------
+
+type StyleSettings = Pick<Settings, 'style' | 'siteStyles'>;
+
+/** Стиль перевода для страницы: выбранный для её сайта, иначе общий. */
+export function styleFor(url: string | undefined, settings: StyleSettings): StyleId {
+  const site = siteOf(url);
+  const chosen = site ? settings.siteStyles[site] : undefined;
+  if (isStyleId(chosen) && Object.hasOwn(settings.siteStyles, site!)) return chosen;
+  return isStyleId(settings.style) ? settings.style : 'normal';
+}
+
+/** Новый список стилей сайтов: стиль, совпадающий с общим, не хранится. */
+export function withSiteStyle(settings: StyleSettings, site: string, style: StyleId): Record<string, StyleId> {
+  const rest = Object.fromEntries(Object.entries(settings.siteStyles).filter(([host]) => host !== site));
+  return style === settings.style ? rest : { ...rest, [site]: style };
 }
 
 export async function saveSettings(patch: Partial<Settings>): Promise<void> {

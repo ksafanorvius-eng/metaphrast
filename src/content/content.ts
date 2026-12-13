@@ -14,10 +14,12 @@ import {
   isChinese,
   makeBatches,
   normalizeLangCode,
+  pickBackground,
   refineCyrillicLang,
   stripMarkers,
   type BatchItem,
 } from '@lm-translate/core';
+import { BlockOrder } from './block-order';
 import { collectBlocks, isExcluded, wrapRun } from './collector';
 import { DomWatcher, ViewportWatcher, analyzeMutations, isNearViewport, type VisibilityChange } from './observers';
 import { ID_ATTR, Renderer } from './renderer';
@@ -27,6 +29,7 @@ import {
   PORT_NAME,
   type ContentCommand,
   type ContentToWorker,
+  type PageText,
   type Priority,
   type WorkerToContent,
 } from '../shared/messages';
@@ -40,6 +43,8 @@ const LANG_SAMPLE_CHARS = 2000;
 const MAX_RETRANSLATIONS = 5;
 /** Ограничение на «Перевести выделенное». */
 const MAX_SELECTION_CHARS = 20_000;
+/** Сколько блоков перед пачкой просматривать в поисках 1–2 абзацев для контекста (короткие пропускаются). */
+const CONTEXT_LOOKBACK = 8;
 
 /** Язык текста через chrome.i18n.detectLanguage; UNKNOWN_LANG, если определить не удалось. */
 async function detectTextLanguage(sample: string): Promise<string> {
@@ -81,6 +86,8 @@ interface BatchState {
   priority: Priority;
   sourceLang: string;
   targetLang: string;
+  /** Предыдущие абзацы страницы для модели; нет — контекст выключен. */
+  background?: string;
   /** Пачка перевода выделенного: номер задания (SelectionJob.seq). */
   selection?: number;
 }
@@ -99,6 +106,8 @@ const MAX_RECONNECTS = 3;
 
 function main(): void {
   const renderer = new Renderer();
+  /** Взятые блоки в порядке документа — для контекста пачек. */
+  const order = new BlockOrder();
   let assembler = new PartsAssembler();
   /** Пачки, отправленные в service worker и ещё не завершённые. */
   const batches = new Map<string, BatchState>();
@@ -117,6 +126,8 @@ function main(): void {
   let targetLang: string | null = null;
   let sourceLang: string | null = null;
   let maxBatchTokens = 2000;
+  /** Передавать с пачкой предыдущие абзацы (настройка «Учитывать предыдущие абзацы»). */
+  let useContext = false;
   let lastError: string | null = null;
   let batchCounter = 0;
   let reconnects = 0;
@@ -186,6 +197,7 @@ function main(): void {
         const seg = segment(el);
         if (!hasLetters(stripMarkers(seg.text))) continue;
         const id = renderer.register(el, seg);
+        order.add(id, el);
         watcher.observe(el);
         (block.near ? near : far).push(...assembler.split(id, seg.text, maxBatchTokens));
       }
@@ -212,6 +224,7 @@ function main(): void {
   function untrack(id: string): void {
     const el = renderer.getElement(id);
     if (el) watcher.unobserve(el);
+    order.remove(id);
     nearBlocks.delete(id);
     assembler.forget(id);
     for (const batchId of batchesOfBlock.get(id) ?? []) batches.get(batchId)?.blockIds.delete(id);
@@ -269,12 +282,29 @@ function main(): void {
       items: state.items,
       sourceLang: state.sourceLang,
       targetLang: state.targetLang,
+      ...(state.background !== undefined ? { background: state.background } : {}),
     });
+  }
+
+  /**
+   * Контекст пачки: исходный текст блоков, стоящих на странице перед её первым блоком, а для
+   * продолжения длинного блока — ещё и его предыдущие части (они стоят в items раньше пачки).
+   */
+  function backgroundFor(items: readonly BatchItem[], start: number): string {
+    const first = items[start];
+    if (!first) return '';
+    const blockId = assembler.blockIdOf(first.id);
+    const previous = order.before(blockId, CONTEXT_LOOKBACK).map((id) => renderer.getSegment(id)?.text ?? '');
+    for (const item of items.slice(0, start)) if (assembler.blockIdOf(item.id) === blockId) previous.push(item.text);
+    return pickBackground(previous);
   }
 
   function sendItems(items: BatchItem[], priority: Priority): void {
     if (items.length === 0) return;
+    let offset = 0;
     for (const batch of makeBatches(items, maxBatchTokens)) {
+      const background = useContext ? backgroundFor(items, offset) : undefined;
+      offset += batch.length;
       const batchId = `b${++batchCounter}`;
       const blockIds = new Set(batch.map((item) => assembler.blockIdOf(item.id)));
       for (const blockId of blockIds) {
@@ -290,6 +320,7 @@ function main(): void {
         priority,
         sourceLang: sourceLang ?? UNKNOWN_LANG,
         targetLang: targetLang!,
+        ...(background !== undefined ? { background } : {}),
       });
     }
   }
@@ -336,6 +367,7 @@ function main(): void {
           items: rest,
           sourceLang: state.sourceLang,
           targetLang: state.targetLang,
+          ...(state.background !== undefined ? { background: state.background } : {}),
         });
       }
     } catch (err) {
@@ -499,6 +531,7 @@ function main(): void {
 
   function resetAll(): void {
     dom.quiet(() => renderer.reset());
+    order.clear();
     batches.clear();
     batchesOfBlock.clear();
     nearBlocks.clear();
@@ -506,8 +539,9 @@ function main(): void {
     watcher = new ViewportWatcher(onVisibility);
   }
 
-  async function start(newTargetLang: string, newMaxBatchTokens: number, mode: DisplayMode): Promise<void> {
+  async function start(newTargetLang: string, newMaxBatchTokens: number, mode: DisplayMode, withContext: boolean): Promise<void> {
     const langChanged = targetLang !== null && targetLang !== newTargetLang;
+    useContext = withContext;
     if (langChanged) resetAll(); // старые переводы не годятся
     if (targetLang !== newTargetLang) assembler = new PartsAssembler(joinerFor(newTargetLang));
     targetLang = newTargetLang;
@@ -548,6 +582,31 @@ function main(): void {
     }
   }
 
+  // ---------- Текст для поиска имён ----------
+
+  /** Исходный текст страницы: взятые блоки по порядку, а если перевода ещё не было — найденные заново. */
+  async function collectText(lang: string): Promise<PageText> {
+    let paragraphs = order
+      .all()
+      .map((id) => renderer.getSegment(id)?.text ?? '')
+      .filter((text) => hasLetters(text));
+    if (paragraphs.length === 0) {
+      paragraphs = collectBlocks(document.body, { targetLang: lang })
+        .map((block) => (block.run ? block.run.map((n) => n.textContent ?? '').join('') : (block.el.textContent ?? '')))
+        .map((text) => text.replace(/\s+/g, ' ').trim())
+        .filter((text) => hasLetters(text));
+    }
+    const pageLang =
+      sourceLang ??
+      (await detectPageLanguage(
+        paragraphs
+          .slice(0, 50)
+          .map((text) => stripMarkers(text))
+          .join('\n'),
+      ));
+    return { url: location.href, sourceLang: pageLang, paragraphs };
+  }
+
   function showOriginal(): void {
     active = false;
     dom.quiet(() => renderer.showOriginal());
@@ -562,7 +621,7 @@ function main(): void {
   chrome.runtime.onMessage.addListener((command: ContentCommand, _sender, sendResponse) => {
     switch (command.type) {
       case 'lmt-start':
-        start(command.targetLang, command.maxBatchTokens, command.displayMode).then(
+        start(command.targetLang, command.maxBatchTokens, command.displayMode, command.useContext === true).then(
           () => sendResponse(progress()),
           (err: unknown) => {
             console.error(LOG, err);
@@ -570,6 +629,12 @@ function main(): void {
             sendResponse(progress());
           },
         );
+        return true;
+      case 'lmt-collect-text':
+        collectText(command.targetLang).then(sendResponse, (err: unknown) => {
+          console.error(LOG, err);
+          sendResponse({ url: location.href, sourceLang: UNKNOWN_LANG, paragraphs: [] } satisfies PageText);
+        });
         return true;
       case 'lmt-show-original':
         showOriginal();

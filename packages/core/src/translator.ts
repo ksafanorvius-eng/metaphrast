@@ -7,6 +7,7 @@ import { cacheKey, type TranslationCache } from './cache';
 import { findTerms, termsSignature, type GlossaryEntry } from './glossary';
 import { translateBatch, type BatchResult, type OnItem, type TranslateContext } from './llm-client';
 import type { ModelProfile } from './profiles';
+import type { StyleId } from './styles';
 import type { BatchItem } from './types';
 
 /** Блок, который нужно перевести моделью; key — ключ кэша (null, если кэш выключен или недоступен). */
@@ -20,6 +21,8 @@ export interface CacheLookupOptions {
   model: string;
   targetLang: string;
   glossary?: readonly GlossaryEntry[];
+  /** Стиль перевода: входит в ключ, если он не normal. */
+  style?: StyleId;
   /** null — кэш выключен: всё уходит в work. */
   cache: TranslationCache | null;
   /** Куда сообщить, что кэш недоступен (перевод при этом продолжается без него). */
@@ -35,12 +38,12 @@ export interface CacheLookup {
 
 /** Ищет блоки в кэше. Термины глоссария входят в ключ: после правки глоссария блок переводится заново. */
 export async function lookupCached(items: readonly BatchItem[], options: CacheLookupOptions): Promise<CacheLookup> {
-  const { profile, model, targetLang, glossary = [], cache } = options;
+  const { profile, model, targetLang, glossary = [], style = 'normal', cache } = options;
   const uncached: CacheLookup = { hits: new Map(), work: items.map((item) => ({ item, key: null })) };
   if (!cache || items.length === 0) return uncached;
   try {
     const keys = await Promise.all(
-      items.map((i) => cacheKey(profile.id, model, targetLang, i.text, termsSignature(findTerms([i.text], glossary)))),
+      items.map((i) => cacheKey(profile.id, model, targetLang, i.text, termsSignature(findTerms([i.text], glossary)), style)),
     );
     const found = await cache.getMany(keys);
     const result: CacheLookup = { hits: new Map(), work: [] };

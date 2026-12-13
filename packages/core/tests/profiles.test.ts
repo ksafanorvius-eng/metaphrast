@@ -78,3 +78,20 @@ describe('effectiveBatchTokens', () => {
     }
   });
 });
+
+describe('предел пачки с местом под контекст (ROADMAP шаг 3)', () => {
+  const hy = PROFILES['hy-mt3-7b'];
+
+  it('контекст 300 токенов уменьшает предел только там, где его ограничивает контекст модели', () => {
+    expect([1, 2, 3, 4].map((c) => batchTokensLimit(hy, c, 300))).toEqual([1200, 900, 500, 400]);
+    expect(effectiveBatchTokens(hy, 0, 2, 300)).toBe(900);
+  });
+
+  it('без резерва — прежние числа', () => {
+    expect([1, 2, 3, 4].map((c) => batchTokensLimit(hy, c, 0))).toEqual([1200, 1000, 600, 500]);
+  });
+
+  it('с контекстом четыре запроса тоже укладываются в контекст модели', () => {
+    expect(4 * (batchTokensLimit(hy, 4, 300) * 3.6 + 300)).toBeLessThanOrEqual(hy.contextLimit);
+  });
+});

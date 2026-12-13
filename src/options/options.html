@@ -30,6 +30,8 @@
     .g-row input { flex: 1; padding: 4px 6px; font: inherit; min-width: 0; }
     .g-row .arrow { color: #59636e; }
     .g-row button { padding: 2px 8px; }
+    .g-row.g-new input { background: #fff8c5; }
+    .g-row .badge { font-size: 11px; color: #9a6700; min-width: 42px; }
     .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
     .warn { color: #9a6700; }
     kbd { font: 12px ui-monospace, monospace; border: 1px solid #d0d7de; border-radius: 4px; padding: 1px 5px; background: #f6f8fa; }
@@ -95,6 +97,21 @@
     <div id="batch-hint" class="hint"></div>
   </div>
 
+  <h2>Качество перевода</h2>
+
+  <div class="field">
+    <label class="check"><input id="use-context" type="checkbox"> Учитывать предыдущие абзацы</label>
+    <div class="hint">С каждой пачкой модель получает 1–2 абзаца, стоящие перед ней, — так в начале пачки сохраняются
+      род, обращения («ты» или «вы») и имена. На скорость почти не влияет; пачки становятся немного меньше.</div>
+  </div>
+
+  <div class="field">
+    <label for="default-style">Стиль перевода по умолчанию</label>
+    <select id="default-style"></select>
+    <div class="hint">Художественный — свободнее, для книг и рассказов; точный — ближе к тексту, для документации.
+      Для отдельного сайта стиль выбирается в окне расширения.</div>
+  </div>
+
   <h2>Автоперевод</h2>
 
   <div class="field">
@@ -116,9 +133,13 @@
   <div class="hint">Для автоперевода расширению нужен доступ ко всем сайтам — Chrome спросит разрешение при сохранении.</div>
   <div id="auto-warning" class="result fail" hidden></div>
 
-  <h2>Глоссарий</h2>
+  <h2 id="glossary-section">Глоссарий</h2>
   <div class="field">
-    <div class="hint" style="margin: 0 0 8px">Термины переводятся так, как указано здесь. В запрос к модели попадают только термины, которые есть в переводимом тексте.</div>
+    <div class="inline" style="align-items: center; margin-bottom: 8px">
+      <select id="glossary-select" style="flex: 1"></select>
+      <button id="glossary-clear" type="button" hidden>Удалить все термины сайта</button>
+    </div>
+    <div id="glossary-scope" class="hint" style="margin: 0 0 8px"></div>
     <div id="glossary-rows"></div>
     <div class="toolbar">
       <button id="glossary-add" type="button">Добавить термин</button>

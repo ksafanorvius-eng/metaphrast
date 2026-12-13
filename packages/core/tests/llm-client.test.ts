@@ -633,3 +633,77 @@ describe('translateBatch: режим json (general)', () => {
     expect(userContent(server.calls[1]!.body)).not.toContain('/no_think');
   });
 });
+
+describe('translateBatch: контекст и стиль (ROADMAP шаг 3)', () => {
+  it('контекст и стиль доходят до промпта Hy-MT3, точный стиль ставит temperature 0.1', async () => {
+    const server = fakeServer(() => 'Раз.\n%%\nДва.\n%%\nТри.');
+    await translateBatch(items, { ...ctx('hy-mt3-7b', server.fetchImpl), background: 'Before.', style: 'precise' }, () => {});
+    const body = server.calls[0]!.body;
+    expect(userContent(body).startsWith('[Background Information]\nBefore.\n\nPlease accurately translate')).toBe(true);
+    expect(userContent(body)).toContain('Note that the translation style must strictly conform to [technical documentation');
+    expect(body).toMatchObject({ temperature: 0.1, top_p: 0.6 });
+  });
+
+  it('без контекста и в обычном стиле запрос такой же, как раньше', async () => {
+    const a = fakeServer(() => 'Раз.\n%%\nДва.\n%%\nТри.');
+    const b = fakeServer(() => 'Раз.\n%%\nДва.\n%%\nТри.');
+    await translateBatch(items, ctx('hy-mt3-7b', a.fetchImpl), () => {});
+    await translateBatch(items, { ...ctx('hy-mt3-7b', b.fetchImpl), style: 'normal' }, () => {});
+    expect(b.calls[0]!.body).toEqual(a.calls[0]!.body);
+  });
+
+  it('повтор блока со сломанными метками получает в контекст блоки перед ним в пачке', async () => {
+    const marked = [
+      { id: '1', text: 'Mara Quill opened the ledger and looked at the captain for a while.' },
+      { id: '2', text: 'Read <1>the docs</1> first.' },
+    ];
+    const server = fakeServer((_body, call) =>
+      call === 1 ? 'Мара открыла книгу.\n%%\nПрочитайте документацию.' : 'Сначала прочитайте <1>документацию</1>.',
+    );
+    await translateBatch(marked, { ...ctx('hy-mt3-7b', server.fetchImpl), background: '' }, () => {});
+    expect(server.calls).toHaveLength(2);
+    expect(userContent(server.calls[1]!.body)).toBe(
+      '[Background Information]\nMara Quill opened the ledger and looked at the captain for a while.\n\n' +
+        'Please translate the following text into Russian, taking the provided background information into consideration.\n\n' +
+        '[Source Text]\nRead <1>the docs</1> first.',
+    );
+  });
+
+  it('контекст выключен — повтор блока без контекста, как раньше', async () => {
+    const marked = [
+      { id: '1', text: 'Mara Quill opened the ledger and looked at the captain for a while.' },
+      { id: '2', text: 'Read <1>the docs</1> first.' },
+    ];
+    const server = fakeServer((_body, call) =>
+      call === 1 ? 'Мара открыла книгу.\n%%\nПрочитайте документацию.' : 'Сначала прочитайте <1>документацию</1>.',
+    );
+    await translateBatch(marked, ctx('hy-mt3-7b', server.fetchImpl), () => {});
+    expect(userContent(server.calls[1]!.body).startsWith('Translate the following text into Russian.')).toBe(true);
+  });
+
+  it('пачка поделена пополам — вторая половина получает в контекст первую', async () => {
+    const long = [
+      { id: '1', text: 'Mara Quill opened the ledger and looked at the captain for a while.' },
+      { id: '2', text: 'The captain did not sit down and kept his papers in his hands.' },
+      { id: '3', text: 'Three.' },
+      { id: '4', text: 'Four.' },
+    ];
+    const server = fakeServer((body, call) => (call === 1 ? 'сбой' : echoHy(body)));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await translateBatch(long, { ...ctx('hy-mt3-7b', server.fetchImpl), background: '' }, () => {});
+    warn.mockRestore();
+    expect(userContent(server.calls[1]!.body).startsWith('Please accurately translate')).toBe(true);
+    expect(userContent(server.calls[2]!.body)).toContain(
+      '[Background Information]\nMara Quill opened the ledger and looked at the captain for a while.\n\nThe captain did not sit down',
+    );
+  });
+
+  it('JSON-профиль: поле context и стиль в системном промпте', async () => {
+    const server = fakeServer(() => JSON.stringify({ items: [{ id: 1, text: 'Раз.' }] }));
+    await translateBatch([items[0]!], { ...ctx('general', server.fetchImpl), background: 'Before.', style: 'literary' }, () => {});
+    const body = server.calls[0]!.body;
+    expect(JSON.parse(userContent(body))).toEqual({ context: 'Before.', items: [{ id: 1, text: 'One.' }] });
+    const system = (body.messages as { content: string }[])[0]!.content;
+    expect(system).toContain('- Style: literary translation');
+  });
+});
