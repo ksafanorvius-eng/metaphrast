@@ -1,6 +1,6 @@
 // Сборка расширения в dist/. Запуск: node build.mjs [--watch]
 import * as esbuild from 'esbuild';
-import { copyFile, mkdir, rm } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, rm } from 'node:fs/promises';
 import { watch as fsWatch } from 'node:fs';
 
 const watch = process.argv.includes('--watch');
@@ -14,6 +14,24 @@ const staticFiles = [
   ['src/sidepanel/sidepanel.html', 'sidepanel.html'],
   ['src/content/styles.css', 'content.css'],
 ];
+
+/**
+ * Словари режима изучения (ROADMAP шаг 7): собирает `npm run dict` в data/dict/ (вне git).
+ * Другая папка — переменная LMT_DICT_DIR (E2E-тесты подставляют маленькие тестовые словари).
+ * Нет словарей — расширение собирается без них.
+ */
+const dictDir = process.env.LMT_DICT_DIR ?? 'data/dict';
+
+async function copyDictionaries() {
+  let files = [];
+  try {
+    files = (await readdir(dictDir)).filter((f) => f.endsWith('.dict.gz'));
+  } catch {
+    return;
+  }
+  await mkdir(`${outdir}/dict`, { recursive: true });
+  await Promise.all(files.map((f) => copyFile(`${dictDir}/${f}`, `${outdir}/dict/${f}`)));
+}
 
 async function copyStatic() {
   await mkdir(outdir, { recursive: true });
@@ -61,6 +79,7 @@ const contentBuild = {
 
 if (!watch) await rm(outdir, { recursive: true, force: true });
 await copyStatic();
+await copyDictionaries();
 
 if (watch) {
   for (const options of [esmBuild, contentBuild]) {

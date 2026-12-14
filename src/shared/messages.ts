@@ -1,4 +1,4 @@
-import type { AnswerLength, AssistantTask, BatchItem } from '@lm-translate/core';
+import type { AnswerLength, AssistantTask, BatchItem, DictHeader, DictLang } from '@lm-translate/core';
 import type { DisplayMode } from './settings';
 import type { ConnectionStatus, TranslationProgress } from './types';
 
@@ -95,6 +95,12 @@ export interface SubtitlesMessage {
   action: 'start' | 'stop';
 }
 
+/** Словари режима изучения (ROADMAP шаг 7): установлены ли; load — загрузить и замерить. */
+export interface DictInfoRequest {
+  type: 'dict-info';
+  load?: boolean;
+}
+
 export type RequestMessage =
   | GetStatusMessage
   | CheckServerMessage
@@ -111,7 +117,8 @@ export type RequestMessage =
   | CancelTermsMessage
   | TranslateInputMessage
   | SyncHoverMessage
-  | SubtitlesMessage;
+  | SubtitlesMessage
+  | DictInfoRequest;
 
 // ---------- service worker → popup/options (ответы) ----------
 
@@ -164,6 +171,22 @@ export interface TermsStatusMessage {
   error: string | null;
 }
 
+export interface DictInfo {
+  lang: DictLang;
+  installed: boolean;
+  /** Заголовок файла: источник, даты, лицензия (без таблицы чтений). */
+  header: Omit<DictHeader, 'charReadings'> | null;
+  loaded: boolean;
+  /** Сколько заняла загрузка: распаковка и разбор. */
+  loadMs: number | null;
+  error: string | null;
+}
+
+export interface DictInfoMessage {
+  type: 'dict-info';
+  dictionaries: DictInfo[];
+}
+
 export interface ResponseMap {
   'get-status': StatusMessage;
   'check-server': StatusMessage;
@@ -181,6 +204,7 @@ export interface ResponseMap {
   'translate-input': ProgressMessage;
   'sync-hover': HoverStateMessage;
   subtitles: ProgressMessage;
+  'dict-info': DictInfoMessage;
 }
 
 /**

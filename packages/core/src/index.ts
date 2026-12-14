@@ -19,3 +19,7 @@ export * from './subtitles';
 export * from './terms';
 export * from './translator';
 export * from './types';
+export * from './learn-dict';
+export * from './learn-deinflect';
+export * from './learn-japanese';
+export * from './learn-chinese';

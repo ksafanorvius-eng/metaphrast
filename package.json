@@ -14,7 +14,8 @@
     "test": "vitest run",
     "test:e2e": "node build.mjs && playwright test",
     "mock-server": "node tests/mock-server/server.ts",
-    "bench": "node scripts/bench/run.mjs"
+    "bench": "node scripts/bench/run.mjs",
+    "dict": "node scripts/dict/run.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",

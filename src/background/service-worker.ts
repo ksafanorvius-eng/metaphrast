@@ -22,6 +22,7 @@ import {
 } from '@lm-translate/core';
 import { BUILD_ID } from '../shared/build';
 import { attachPanelPort, preparePending, type AssistantDeps } from './assistant';
+import { dictionaryInfo } from './dictionaries';
 import { getGlossaryDraft, glossaryForSite, saveGlossaryDraft } from '../shared/glossary-storage';
 import { CONTENT_SCRIPT_ID, YOUTUBE_HOOK_ID, YOUTUBE_MATCHES, plannedScripts } from '../shared/registrations';
 import {
@@ -575,6 +576,8 @@ async function handleMessage(message: RequestMessage): Promise<ResponseMap[Reque
       return syncRegistrations();
     case 'subtitles':
       return subtitles(message.tabId, message.action);
+    case 'dict-info':
+      return { type: 'dict-info', dictionaries: await Promise.all([dictionaryInfo('ja', message.load), dictionaryInfo('zh', message.load)]) };
   }
 }
 
