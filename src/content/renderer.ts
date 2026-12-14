@@ -65,8 +65,19 @@ export interface RendererStats {
   failed: number;
 }
 
+/** Подгонка высоты блоков под перевод (height-fixer.ts). */
+export interface LayoutFixer {
+  fit(target: HTMLElement, owner: HTMLElement): void;
+  restore(owner: HTMLElement): void;
+}
+
 export class Renderer {
   private readonly entries = new Map<string, Entry>();
+  private readonly layout: LayoutFixer | null;
+
+  constructor(layout: LayoutFixer | null = null) {
+    this.layout = layout;
+  }
   private nextId = 1;
   private showingOriginalFlag = false;
   private modeValue: DisplayMode = 'replace';
@@ -211,6 +222,7 @@ export class Renderer {
     if (!entry) return null;
     this.entries.delete(id);
     entry.box?.remove();
+    this.layout?.restore(entry.el);
     clearPending(entry.el);
     entry.el.removeAttribute(ID_ATTR);
     if (!entry.run) return entry.el;
@@ -232,6 +244,7 @@ export class Renderer {
   }
 
   private toOriginal(entry: Entry): void {
+    this.layout?.restore(entry.el);
     if (entry.shown === 'replace') restoreOriginal(entry.segment);
     entry.box?.remove();
     entry.box = null;
@@ -292,6 +305,7 @@ export class Renderer {
     entry.box = null;
     entry.el.replaceChildren(...this.translationNodes(entry, false));
     entry.shown = 'replace';
+    this.layout?.fit(entry.el, entry.el);
   }
 
   private renderDual(entry: Entry): void {
@@ -303,6 +317,7 @@ export class Renderer {
     }
     entry.box.replaceChildren(...nodes);
     entry.shown = 'dual';
+    this.layout?.fit(entry.box, entry.el);
   }
 
   /** Элемент для перевода в режиме «оригинал + перевод»: рядом с блоком или в его конце. */

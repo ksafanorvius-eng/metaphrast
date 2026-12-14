@@ -10,6 +10,7 @@
  * ROADMAP шаг 4: перевод абзаца при наведении с зажатой клавишей (тогда скрипт загружается на всех
  * страницах заранее и до первого перевода только слушает клавишу) и перевод текста в поле ввода.
  */
+import { HeightFixer } from './height-fixer';
 import { LearnMode } from './learn-mode';
 import { RubyMode } from './ruby';
 import {
@@ -153,7 +154,8 @@ interface SelectionJob {
 const MAX_RECONNECTS = 3;
 
 function main(): void {
-  const renderer = new Renderer();
+  // Перевод длиннее оригинала: блоки фиксированной высоты подстраиваются (news.cn).
+  const renderer = new Renderer(new HeightFixer());
   /** Взятые блоки в порядке документа — для контекста пачек. */
   const order = new BlockOrder();
   let assembler = new PartsAssembler();

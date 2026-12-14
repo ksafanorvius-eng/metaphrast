@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh">
+<head>
+  <meta charset="utf-8">
+  <title>Фиксированная высота — тестовая страница</title>
+  <style>
+    /* Как список «要闻聚焦» на news.cn: пункт ровно на одну строку, переполнение видно. */
+    body { font: 16px/26px sans-serif; }
+    #news { width: 320px; padding-left: 20px; }
+    #news li { height: 26px; line-height: 26px; }
+    /* Сайт обрезает сам — это не трогаем. */
+    #clip li { height: 26px; line-height: 26px; overflow: hidden; width: 320px; }
+  </style>
+</head>
+<body>
+  <ul id="news">
+    <li><a href="#1">刘国中赶赴甘肃宁夏指导抗震救灾工作</a></li>
+    <li><a href="#2">李干杰向党外人士通报中央经济工作会议</a></li>
+    <li><a href="#3">中俄友好和平与发展委员会全体会议召开</a></li>
+  </ul>
+  <ul id="clip">
+    <li>新华社北京十二月十四日电记者报道今日新闻</li>
+  </ul>
+</body>
+</html>
