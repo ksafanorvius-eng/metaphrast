@@ -22,6 +22,10 @@
     "open-assistant": {
       "suggested_key": { "default": "Alt+Q" },
       "description": "Открыть помощника (боковая панель)"
+    },
+    "toggle-learning": {
+      "suggested_key": { "default": "Alt+L" },
+      "description": "Режим изучения: клик по слову — разбор"
     }
   }
 }

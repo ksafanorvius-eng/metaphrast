@@ -1,6 +1,6 @@
 /**
  * Фикстуры Playwright: Chromium с распакованным расширением из dist/ и фейковый сервер модели.
- * Перед запуском нужна сборка: `npm run test:e2e` делает её сам.
+ * Перед запуском нужна сборка в dist-test/: `npm run test:e2e` делает её сам.
  */
 import { test as base, chromium, type BrowserContext, type Page, type Worker } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
@@ -8,7 +8,8 @@ import { startMockServer, type MockServer } from '../mock-server/server.ts';
 import type { ProgressMessage, RequestMessage } from '../../src/shared/messages.ts';
 import type { TranslationProgress } from '../../src/shared/types.ts';
 
-const EXTENSION = fileURLToPath(new URL('../../dist', import.meta.url));
+/** Сборка для тестов (npm run test:e2e): тестовые словари, dist/ не трогается. */
+const EXTENSION = fileURLToPath(new URL('../../dist-test', import.meta.url));
 
 export interface Harness {
   context: BrowserContext;

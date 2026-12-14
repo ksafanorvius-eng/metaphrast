@@ -31,6 +31,8 @@ export interface TranslationProgress {
   stopped: boolean;
   /** Перевод субтитров YouTube (ROADMAP шаг 5). */
   subtitles?: SubtitleStatus;
+  /** Режим изучения включён: клик по слову — разбор (ROADMAP шаг 7). */
+  learning?: boolean;
 }
 
 export type SubtitleState = 'idle' | 'waiting' | 'translating' | 'done' | 'error';

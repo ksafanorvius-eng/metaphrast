@@ -4,7 +4,12 @@ import { copyFile, mkdir, readdir, rm } from 'node:fs/promises';
 import { watch as fsWatch } from 'node:fs';
 
 const watch = process.argv.includes('--watch');
-const outdir = 'dist';
+/**
+ * --test: сборка для E2E-тестов в dist-test/ с маленькими тестовыми словарями (scripts/dict/test-dicts.mjs).
+ * Так dist/ с настоящими словарями после тестов остаётся рабочей.
+ */
+const testBuild = process.argv.includes('--test');
+const outdir = testBuild ? 'dist-test' : 'dist';
 
 /** Статические файлы: откуда → куда (внутри dist/). */
 const staticFiles = [
@@ -20,7 +25,7 @@ const staticFiles = [
  * Другая папка — переменная LMT_DICT_DIR (E2E-тесты подставляют маленькие тестовые словари).
  * Нет словарей — расширение собирается без них.
  */
-const dictDir = process.env.LMT_DICT_DIR ?? 'data/dict';
+const dictDir = process.env.LMT_DICT_DIR ?? (testBuild ? 'node_modules/.cache/lmt-test-dict' : 'data/dict');
 
 async function copyDictionaries() {
   let files = [];

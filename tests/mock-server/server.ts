@@ -120,6 +120,11 @@ function answer(body: ChatBody, config: MockConfig): { input: string; output: st
     const assistant = assistantAnswer(user);
     if (assistant) return { ...assistant, prompt };
   }
+  // Режим изучения (ROADMAP шаг 7): выбор значения — номер (последний из списка), слово в предложении.
+  const senses = /\nDictionary senses:\n([\s\S]*?)\n\nWhich sense is used in the sentence\?/.exec(user);
+  if (senses) return { input: user, output: String(senses[1]!.split('\n').length), prompt };
+  const word = /^Sentence: [\s\S]*\n\nTranslate only the word "(.+?)" as it is used/.exec(user);
+  if (word) return { input: user, output: `«слово ${word[1]}»`, prompt };
   if (body.response_format?.json_schema?.name === 'terms') {
     const input = termsSource(user);
     return { input, output: fakeTerms(input), prompt };

@@ -23,3 +23,5 @@ export * from './learn-dict';
 export * from './learn-deinflect';
 export * from './learn-japanese';
 export * from './learn-chinese';
+export * from './learn-word';
+export * from './learn-anki';

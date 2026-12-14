@@ -16,6 +16,7 @@ import {
 } from '../shared/messages';
 import { getSettings, isAnswerLength, saveSettings } from '../shared/settings';
 import { renderAnswer } from './answer-view';
+import { initWordsView } from './words-view';
 
 export interface PanelEntry {
   id: string;
@@ -278,15 +279,45 @@ async function consumePending(): Promise<void> {
   const pending = (await chrome.storage.session.get(PANEL_PENDING_KEY))[PANEL_PENDING_KEY] as PanelPending | undefined;
   if (!pending || pending.tabId !== tabId || Date.now() - pending.at > 60_000) return;
   await chrome.storage.session.remove(PANEL_PENDING_KEY);
+  showView('assistant');
   ask(pending.task, { fragment: pending.fragment, context: pending.context, error: pending.error });
 }
 
 // ---------- Вкладки ----------
 
+// ---------- Помощник и «Слова» (ROADMAP шаг 7) ----------
+
+const assistantView = $('assistant-view');
+const wordsView = $('words-view');
+const assistantTab = $<HTMLButtonElement>('tab-assistant');
+const wordsTab = $<HTMLButtonElement>('tab-words');
+const wordsTitle = $('words-title');
+const words = initWordsView({ tabId: () => tabId });
+
+function showView(view: 'assistant' | 'words'): void {
+  assistantView.hidden = view !== 'assistant';
+  wordsView.hidden = view !== 'words';
+  // Заголовок страницы и модель относятся к помощнику; у «Слов» — свой заголовок.
+  titleEl.hidden = statusEl.hidden = view !== 'assistant';
+  wordsTitle.hidden = view !== 'words';
+  assistantTab.classList.toggle('active', view === 'assistant');
+  wordsTab.classList.toggle('active', view === 'words');
+  assistantTab.setAttribute('aria-selected', String(view === 'assistant'));
+  wordsTab.setAttribute('aria-selected', String(view === 'words'));
+  if (view === 'words') void words.refreshLearning();
+}
+
+assistantTab.addEventListener('click', () => showView('assistant'));
+wordsTab.addEventListener('click', () => showView('words'));
+// sidepanel.html#words — сразу вкладка «Слова».
+if (location.hash === '#words') showView('words');
+void words.refresh();
+
 async function switchTab(id: number | null): Promise<void> {
   tabId = id;
   if (id !== null) await loadHistory(id);
   render();
+  if (!wordsView.hidden) void words.refreshLearning();
   await consumePending();
 }
 

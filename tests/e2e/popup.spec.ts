@@ -16,7 +16,7 @@ test('сборка без перезагрузки расширения: popup �
   await expect(fresh.locator('#error')).toBeHidden();
 
   // npm run build без ⟳ в chrome://extensions: файлы на диске новые, service worker — прежний.
-  execFileSync('node', ['build.mjs'], { stdio: 'ignore' });
+  execFileSync('node', ['build.mjs', '--test'], { stdio: 'ignore' });
   const stale = await open();
   await expect(stale.locator('#error')).toContainText('не перезагружено');
 });

@@ -23,6 +23,7 @@ import {
 import { BUILD_ID } from '../shared/build';
 import { attachPanelPort, preparePending, type AssistantDeps } from './assistant';
 import { dictionaryInfo } from './dictionaries';
+import { learnCancel, learnDisconnect, learnLookup, type LearnDeps } from './learn';
 import { getGlossaryDraft, glossaryForSite, saveGlossaryDraft } from '../shared/glossary-storage';
 import { CONTENT_SCRIPT_ID, YOUTUBE_HOOK_ID, YOUTUBE_MATCHES, plannedScripts } from '../shared/registrations';
 import {
@@ -576,6 +577,8 @@ async function handleMessage(message: RequestMessage): Promise<ResponseMap[Reque
       return syncRegistrations();
     case 'subtitles':
       return subtitles(message.tabId, message.action);
+    case 'learn-mode':
+      return learnMode(message.tabId, message.on);
     case 'dict-info':
       return { type: 'dict-info', dictionaries: await Promise.all([dictionaryInfo('ja', message.load), dictionaryInfo('zh', message.load)]) };
   }
@@ -741,6 +744,16 @@ async function handlePortMessage(port: chrome.runtime.Port, message: ContentToWo
     case 'inject-hook':
       await injectHook(port, message.requestId);
       break;
+    // Разбор слова не ждёт: словарь грузится, модель отвечает — пачки перевода идут своим чередом.
+    case 'learn-lookup':
+      void learnLookup(port, message, learnDeps).catch((err: unknown) => console.error(LOG, err));
+      break;
+    case 'learn-cancel':
+      learnCancel(port, message.requestId, learnDeps);
+      break;
+    case 'learn-more':
+      void learnMore(port, message.requestId, message.word);
+      break;
   }
 }
 
@@ -771,8 +784,57 @@ chrome.runtime.onConnect.addListener((port) => {
     void chrome.runtime.lastError;
     ports.delete(port);
     queue.cancelOwner(port);
+    learnDisconnect(port, learnDeps);
   });
 });
+
+// ---------- Режим изучения (ROADMAP шаг 7) ----------
+
+const learnDeps: LearnDeps = {
+  queue,
+  backend: (settings) => resolveBackend(settings),
+  errorText,
+  cache: (settings) => (settings.cacheEnabled ? cache : null),
+};
+
+/** Включить, выключить или переключить режим изучения во вкладке. */
+async function learnMode(tabId: number, on?: boolean): Promise<ProgressMessage> {
+  const injectError = await ensureInjected(tabId);
+  if (injectError) return progressReply(null, injectError);
+  try {
+    const { cardScale } = await getSettings();
+    return progressReply(await sendToTab(tabId, { type: 'lmt-learn', ...(on !== undefined ? { on } : {}), cardScale }));
+  } catch (err) {
+    return progressReply(null, errorText(err));
+  }
+}
+
+/**
+ * «Подробнее» в карточке слова: объяснение в панели помощника. Слово уже выделено на странице, задача
+ * ждёт панель в chrome.storage.session. Панель открывается только по действию пользователя в окне
+ * расширения или Chrome; если отсюда не вышло — подсказка открыть её самому (задача дождётся).
+ */
+async function learnMore(port: chrome.runtime.Port, requestId: number, word: string): Promise<void> {
+  const tab = port.sender?.tab;
+  const reply = (error: string | null): void => {
+    try {
+      port.postMessage({ type: 'learn-more', requestId, error } satisfies WorkerToContent);
+    } catch {
+      // вкладку закрыли
+    }
+  };
+  if (tab?.id === undefined) return reply('Нет вкладки.');
+  const opened = chrome.sidePanel.open({ tabId: tab.id }).then(
+    () => true,
+    () => false,
+  );
+  try {
+    await preparePending(tab.id, 'explain', word, assistantDeps);
+  } catch (err) {
+    console.warn(LOG, 'Помощник:', err);
+  }
+  reply((await opened) ? null : 'Откройте панель помощника (Alt+Q) — объяснение появится там.');
+}
 
 // ---------- Боковая панель-помощник (ROADMAP шаг 6) ----------
 
@@ -833,6 +895,12 @@ chrome.commands.onCommand.addListener((command, tab) => {
   if (tab?.id === undefined || tab.id < 0) return;
   if (command === 'open-assistant') {
     openPanel(tab);
+    return;
+  }
+  if (command === 'toggle-learning') {
+    void learnMode(tab.id).then((reply) => {
+      if (reply.error) console.warn(LOG, reply.error);
+    });
     return;
   }
   const run = command === 'translate-page' ? toggleTranslation : command === 'translate-input' ? translateInput : null;

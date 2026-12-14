@@ -48,6 +48,7 @@ import {
 } from '@lm-translate/core';
 import { collectBlocks, wrapRun } from '../../src/content/collector';
 import { runAssistantBench } from './assistant-bench';
+import { runLearnBench } from './learn-bench';
 import { buildTranslation, segment } from '../../src/content/segmenter';
 
 const DEFAULT_PAGES = ['docs', 'comments', 'table', 'hard-cases', 'zh-news', 'ja-news'];
@@ -88,6 +89,8 @@ const { values: argv } = parseArgs({
     subs: { type: 'string', default: '' },
     /** Вместо перевода — задачи помощника (ROADMAP шаг 6): пересказ, вопросы, «кто это?» и т. п. */
     assistant: { type: 'boolean', default: false },
+    /** Режим изучения (ROADMAP шаг 7): выбор значения слова и перевод слова в предложении. */
+    learn: { type: 'boolean', default: false },
   },
 });
 
@@ -628,6 +631,18 @@ async function main(): Promise<void> {
           }
         }
       }
+    }
+    return;
+  }
+
+  if (argv.learn) {
+    for (const model of argv.model!) {
+      await warmUp(model);
+      const { summary, markdown } = await runLearnBench(argv.server, model, resolveProfile(model, argv.profile), argv.target);
+      console.log(markdown);
+      console.log(summary);
+      await mkdir(argv.out, { recursive: true });
+      await writeFile(`${argv.out}/${label}-learn.md`, `${markdown}\n`);
     }
     return;
   }

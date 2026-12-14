@@ -1,4 +1,4 @@
-import type { AnswerLength, AssistantTask, BatchItem, DictHeader, DictLang } from '@lm-translate/core';
+import type { AnswerLength, AssistantTask, BatchItem, DictHeader, DictLang, WordInfo } from '@lm-translate/core';
 import type { DisplayMode } from './settings';
 import type { ConnectionStatus, TranslationProgress } from './types';
 
@@ -95,6 +95,13 @@ export interface SubtitlesMessage {
   action: 'start' | 'stop';
 }
 
+/** Режим изучения во вкладке (ROADMAP шаг 7): включить, выключить или переключить (on не задан). */
+export interface LearnModeMessage {
+  type: 'learn-mode';
+  tabId: number;
+  on?: boolean;
+}
+
 /** Словари режима изучения (ROADMAP шаг 7): установлены ли; load — загрузить и замерить. */
 export interface DictInfoRequest {
   type: 'dict-info';
@@ -118,6 +125,7 @@ export type RequestMessage =
   | TranslateInputMessage
   | SyncHoverMessage
   | SubtitlesMessage
+  | LearnModeMessage
   | DictInfoRequest;
 
 // ---------- service worker → popup/options (ответы) ----------
@@ -204,6 +212,7 @@ export interface ResponseMap {
   'translate-input': ProgressMessage;
   'sync-hover': HoverStateMessage;
   subtitles: ProgressMessage;
+  'learn-mode': ProgressMessage;
   'dict-info': DictInfoMessage;
 }
 
@@ -311,6 +320,14 @@ export interface PageContext {
   selection?: { text: string; focus: number; offset: number };
 }
 
+/** Режим изучения: клик по слову — разбор (ответ — progress). on не задан — переключить. */
+export interface ContentLearnMessage {
+  type: 'lmt-learn';
+  on?: boolean;
+  /** Масштаб карточки, % (настройка cardScale). */
+  cardScale?: number;
+}
+
 export type ContentCommand =
   | ContentCollectContextMessage
   | ContentStartMessage
@@ -320,7 +337,8 @@ export type ContentCommand =
   | ContentSelectionMessage
   | ContentCollectTextMessage
   | ContentInputMessage
-  | ContentSubtitlesMessage;
+  | ContentSubtitlesMessage
+  | ContentLearnMessage;
 
 // ---------- порт content ↔ service worker (chrome.runtime.connect) ----------
 
@@ -378,6 +396,28 @@ export interface InjectHookMessage {
   requestId: number;
 }
 
+/** Разобрать слово под курсором: абзац, позиция клика в нём и язык (ROADMAP шаг 7). */
+export interface LearnLookupMessage {
+  type: 'learn-lookup';
+  requestId: number;
+  text: string;
+  offset: number;
+  lang: string;
+}
+
+/** Карточку закрыли или кликнули другое слово: запросы к модели по этому слову не нужны. */
+export interface LearnCancelMessage {
+  type: 'learn-cancel';
+  requestId: number;
+}
+
+/** «Подробнее»: объяснение слова в боковой панели (слово уже выделено на странице). */
+export interface LearnMoreMessage {
+  type: 'learn-more';
+  requestId: number;
+  word: string;
+}
+
 export type ContentToWorker =
   | TranslateBatchMessage
   | ReprioritizeMessage
@@ -385,7 +425,10 @@ export type ContentToWorker =
   | SetupRequestMessage
   | SubsCacheGetMessage
   | SubsCachePutMessage
-  | InjectHookMessage;
+  | InjectHookMessage
+  | LearnLookupMessage
+  | LearnCancelMessage
+  | LearnMoreMessage;
 
 export interface BatchPartMessage {
   type: 'batch-part';
@@ -503,10 +546,45 @@ export function panelHistoryKey(tabId: number): string {
   return `${PANEL_HISTORY_PREFIX}${tabId}`;
 }
 
+/** Разбор слова из словаря — сразу; word = null — под курсором нет слова. */
+export interface LearnWordMessage {
+  type: 'learn-word';
+  requestId: number;
+  word: WordInfo | null;
+  /** Предложение со словом — для примера в «Моих словах». */
+  sentence: string;
+  error: string | null;
+}
+
+/**
+ * Ответы модели по слову, по мере готовности:
+ *   context — перевод слова в этом предложении; sense — номер подходящего значения;
+ *   senses — значения на языке пользователя; sentence — перевод предложения; done — всё.
+ */
+export interface LearnUpdateMessage {
+  type: 'learn-update';
+  requestId: number;
+  part: 'context' | 'sense' | 'senses' | 'sentence' | 'done';
+  text?: string;
+  index?: number | null;
+  list?: string[];
+  error?: string;
+}
+
+/** Ответ на «Подробнее»: error — панель не открылась (подсказка, как открыть). */
+export interface LearnMoreResultMessage {
+  type: 'learn-more';
+  requestId: number;
+  error: string | null;
+}
+
 export type WorkerToContent =
   | BatchPartMessage
   | BatchDoneMessage
   | BatchErrorMessage
   | SetupMessage
   | SubsCacheMessage
-  | HookInjectedMessage;
+  | HookInjectedMessage
+  | LearnWordMessage
+  | LearnUpdateMessage
+  | LearnMoreResultMessage;

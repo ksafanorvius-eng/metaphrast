@@ -82,6 +82,7 @@ const STALE_WORKER =
 let connectionError: string | null = null;
 let translationError: string | null = null;
 let tabId: number | null = null;
+const learnButton = $<HTMLButtonElement>('learn');
 let windowId: number | null = null;
 
 function renderError(): void {
@@ -113,7 +114,25 @@ function renderProgress(reply: ProgressMessage): void {
     translateButton.textContent = p.showingOriginal ? 'Показать перевод' : 'Перевести страницу';
   }
   renderSubtitles(p?.subtitles ?? null);
+  learnButton.classList.toggle('on', p?.learning === true);
+  learnButton.textContent = p?.learning ? 'Изучение: вкл.' : 'Изучение';
   renderError();
+}
+
+/** Режим изучения во вкладке: клик по слову — разбор (ROADMAP шаг 7). */
+async function toggleLearning(): Promise<void> {
+  if (tabId === null) return;
+  learnButton.disabled = true;
+  try {
+    const reply = await sendToBackground({ type: 'learn-mode', tabId });
+    renderProgress(reply);
+    if (reply.ok && reply.progress?.learning) window.close();
+  } catch (err) {
+    translationError = String(err);
+    renderError();
+  } finally {
+    learnButton.disabled = false;
+  }
 }
 
 function renderSubtitles(status: SubtitleStatus | null): void {
@@ -340,6 +359,7 @@ subsButton.addEventListener('click', () => void toggleSubtitles());
 subsSmaller.addEventListener('click', () => changeSubtitleScale(-1));
 subsLarger.addEventListener('click', () => changeSubtitleScale(1));
 $('open-options').addEventListener('click', () => void chrome.runtime.openOptionsPage());
+learnButton.addEventListener('click', () => void toggleLearning());
 // Панель открывается прямо в обработчике клика: Chrome разрешает это только в ответ на действие пользователя.
 $('assistant').addEventListener('click', () => {
   if (windowId === null) return;

@@ -88,6 +88,7 @@ export const JA_ENTRIES: JaEntry[] = [
   ja('勉強*', 'べんきょう*', ['n,vs,vt: study']),
   ja('行く* 往く', 'いく* ゆく*', ['v5k-s,vi: to go']),
   ja('書く*', 'かく*', ['v5k,vt: to write']),
+  ja('掻く*', 'かく*', ['v5k,vt: to scratch', 'v5k,vt: to shovel; to clear away (snow)']),
   ja('読む*', 'よむ*', ['v5m,vt: to read']),
   ja('待つ*', 'まつ*', ['v5t,vt: to wait']),
   ja('見る*', 'みる*', ['v1,vt: to see']),

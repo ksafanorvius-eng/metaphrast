@@ -104,6 +104,16 @@ function matchesType(entry: JaEntry, type: number): boolean {
   return entry.senses.some((s) => (typeOfPos(s.pos) & type) !== 0);
 }
 
+/** Статьи по тому, насколько хорошо они подходят к написанию key: лучшие первыми. */
+export function rankJaEntries(entries: readonly JaEntry[], key: string): JaEntry[] {
+  return [...entries].sort((a, b) => entryScore(b, key) - entryScore(a, key));
+}
+
+/** Статьи словаря для кандидата снятия спряжения (часть речи подходит к форме). */
+export function entriesFor(dict: JaDictionary, text: string, type: number): JaEntry[] {
+  return rankJaEntries(dict.lookup(text).filter((e) => matchesType(e, type)), text);
+}
+
 /** Самое длинное слово, которое начинается в позиции start и не длиннее maxLength. */
 function longestAt(dict: JaDictionary, text: string, start: number, maxLength: number): JaMatch | null {
   for (let length = maxLength; length > 0; length--) {
@@ -172,7 +182,7 @@ function kuruReading(after: string): string {
 }
 
 /** Чтения над иероглифами одного найденного слова (индексы — в тексте). */
-function matchSpans(match: JaMatch): RubySpan[] {
+export function matchSpans(match: JaMatch): RubySpan[] {
   const entry = match.entries[0];
   if (!entry || !hasKanji(match.surface)) return [];
   // Редкое историческое слово вместо имени (上野 — こうずけ, старая провинция; обычно это うえの):
@@ -560,4 +570,15 @@ export function furigana(dict: JaDictionary, text: string): RubySpan[] {
     i = j;
   }
   return spans;
+}
+
+/**
+ * Слово под курсором: кусок абзаца (так же, как для фуриганы), в котором стоит позиция. Попали в имя
+ * или неизвестный иероглиф — самое длинное словарное слово с этой позиции.
+ */
+export function jaWordAt(dict: JaDictionary, text: string, offset: number): JaMatch | null {
+  if (offset < 0 || offset >= text.length || !JAPANESE.test(text[offset]!)) return null;
+  const token = tokenize(dict, text).find((t) => t.start <= offset && offset < t.end);
+  if (token?.match) return token.match;
+  return matchAt(dict, text, offset);
 }

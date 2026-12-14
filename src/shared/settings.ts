@@ -48,6 +48,8 @@ export interface Settings {
   assistantModel: string;
   /** Длина ответа помощника. */
   assistantLength: AnswerLength;
+  /** Колода Anki для экспорта «Моих слов» (ROADMAP шаг 7). */
+  ankiDeck: string;
 }
 
 /** Клавиша-модификатор для наведения — значения KeyboardEvent.key. */
@@ -92,6 +94,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   // Пусто: Hy-MT3-7B справляется с пересказом и вопросами, а вторая модель в 16 ГБ — переключение (шаг 6).
   assistantModel: '',
   assistantLength: 'short',
+  ankiDeck: 'LM Translate',
 };
 
 export function isAnswerLength(value: unknown): value is AnswerLength {

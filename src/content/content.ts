@@ -10,6 +10,7 @@
  * ROADMAP шаг 4: перевод абзаца при наведении с зажатой клавишей (тогда скрипт загружается на всех
  * страницах заранее и до первого перевода только слушает клавишу) и перевод текста в поле ввода.
  */
+import { LearnMode } from './learn-mode';
 import {
   PartsAssembler,
   UNKNOWN_LANG,
@@ -195,12 +196,23 @@ function main(): void {
 
   const timer = new WorkTimer();
 
+  // ---------- Режим изучения (ROADMAP шаг 7) ----------
+
+  const learn = new LearnMode({
+    post: (message) => post(message),
+    language: (text) => detectTextLanguage(text),
+    pageLang: () => sourceLang ?? normalizeLangCode(document.documentElement.lang),
+  });
+  // Выключили крестиком на странице: наведение по Alt снова работает.
+  learn.onToggle = () => void applyHoverSettings().catch((err: unknown) => console.warn(LOG, 'Настройки наведения:', err));
+
   const progress = (): TranslationProgress => ({
     ...renderer.stats(),
     showingOriginal: renderer.showingOriginal,
     lastError,
     elapsedMs: timer.elapsed(performance.now()),
     stopped: timer.stopped,
+    learning: learn.enabled,
     subtitles: youtube?.status() ?? {
       available: findPlayer() !== null,
       state: 'idle',
@@ -585,6 +597,7 @@ function main(): void {
   function onPortDisconnect(): void {
     void chrome.runtime.lastError; // bfcache или перезапуск service worker — см. service worker
     port = null;
+    learn.onDisconnect();
     // Ответа на setup уже не будет: наведение покажет ошибку, следующее нажатие переподключится.
     const waiters = setupWaiters;
     setupWaiters = [];
@@ -611,6 +624,10 @@ function main(): void {
       const waiters = setupWaiters;
       setupWaiters = [];
       for (const resolve of waiters) resolve(message);
+      return;
+    }
+    if (message.type === 'learn-word' || message.type === 'learn-update' || message.type === 'learn-more') {
+      learn.onMessage(message);
       return;
     }
     if (message.type === 'subs-cache' || message.type === 'hook-injected') {
@@ -900,7 +917,8 @@ function main(): void {
     const stored = await chrome.storage.sync.get(['hoverEnabled', 'hoverKey', 'targetLang']);
     settingsTargetLang = typeof stored['targetLang'] === 'string' ? stored['targetLang'] : null;
     const key = isHoverKey(stored['hoverKey']) ? stored['hoverKey'] : 'Alt';
-    hover.setKey(stored['hoverEnabled'] === true ? key : null);
+    // В режиме изучения Alt+клик разбирает слово в ссылке: наведение по Alt мешало бы ему.
+    hover.setKey(stored['hoverEnabled'] === true && !(learn.enabled && key === 'Alt') ? key : null);
   }
 
   // ---------- Перевод поля ввода ----------
@@ -1083,7 +1101,10 @@ function main(): void {
       const scale = clampScale(changes['subtitleScale']!.newValue, SUBTITLE_SCALE);
       if (scale !== youtube.scale) youtube.setScale(scale, youtube.isShowing);
     }
-    if ('cardScale' in changes) card.setScale(clampScale(changes['cardScale']!.newValue, CARD_SCALE));
+    if ('cardScale' in changes) {
+      card.setScale(clampScale(changes['cardScale']!.newValue, CARD_SCALE));
+      learn.card.setScale(clampScale(changes['cardScale']!.newValue, CARD_SCALE));
+    }
   });
   void chrome.storage.sync
     .get('cardScale')
@@ -1166,6 +1187,13 @@ function main(): void {
         stop();
         sendResponse(progress());
         return false;
+      case 'lmt-learn':
+        if (command.cardScale !== undefined) learn.card.setScale(clampScale(command.cardScale, CARD_SCALE));
+        learn.setEnabled(command.on ?? !learn.enabled);
+        void applyHoverSettings()
+          .catch((err: unknown) => console.warn(LOG, 'Настройки наведения:', err))
+          .finally(() => sendResponse(progress()));
+        return true;
       case 'lmt-translate-selection':
         if (command.cardScale !== undefined) card.setScale(clampScale(command.cardScale, CARD_SCALE));
         translateSelection(command.targetLang, command.maxBatchTokens, command.selectionText).then(

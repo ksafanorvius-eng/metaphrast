@@ -27,3 +27,8 @@ li.lmt-translation {
 .lmt-yt-hide-captions .ytp-caption-window-container {
   display: none !important;
 }
+
+/* ROADMAP шаг 7: слово, разобранное в режиме изучения (CSS Custom Highlight API — DOM страницы не меняется). */
+::highlight(lmt-word) {
+  background-color: rgba(31, 111, 235, 0.25);
+}

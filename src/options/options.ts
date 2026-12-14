@@ -29,6 +29,7 @@ import {
   SUBTITLE_SCALE,
   clampConcurrency,
   clampScale,
+  DEFAULT_SETTINGS,
   getSettings,
   isAnswerLength,
   isHoverKey,
@@ -404,6 +405,7 @@ const youtubeScaleSelect = $<HTMLSelectElement>('youtube-scale');
 const cardScaleSelect = $<HTMLSelectElement>('card-scale');
 const assistantModelSelect = $<HTMLSelectElement>('assistant-model');
 const assistantLengthSelect = $<HTMLSelectElement>('assistant-length');
+const ankiDeckInput = $<HTMLInputElement>('anki-deck');
 /** Сохранённая модель помощника: держится в списке, даже если сервер её сейчас не показывает. */
 let savedAssistantModel = '';
 
@@ -470,6 +472,7 @@ async function save(auto: AutoFields, invalid: string[], permission: Promise<boo
     cardScale: clampScale(Number(cardScaleSelect.value), CARD_SCALE),
     assistantModel: assistantModelSelect.value,
     ...(isAnswerLength(assistantLengthSelect.value) ? { assistantLength: assistantLengthSelect.value } : {}),
+    ankiDeck: ankiDeckInput.value.replace(/\s+/g, ' ').trim() || DEFAULT_SETTINGS.ankiDeck,
   };
   await Promise.all([
     saveSettings(modelField.hidden ? { ...common, ...quality } : { ...common, ...quality, model: modelSelect.value }),
@@ -533,6 +536,7 @@ async function init(): Promise<void> {
   savedAssistantModel = settings.assistantModel;
   renderAssistantModels([]);
   assistantLengthSelect.value = settings.assistantLength;
+  ankiDeckInput.value = settings.ankiDeck;
   defaultStyleSelect.replaceChildren(...STYLE_IDS.map((id) => option(id, STYLES[id].title)));
   defaultStyleSelect.value = settings.style;
   updateBatchHint();
