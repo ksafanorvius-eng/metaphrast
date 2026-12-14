@@ -131,6 +131,7 @@ export function initWordsView(options: WordsViewOptions): { refresh(): Promise<v
   const exportAll = document.getElementById('export-all') as HTMLButtonElement;
   const exportNew = document.getElementById('export-new') as HTMLButtonElement;
   const learnToggle = document.getElementById('learn-toggle') as HTMLButtonElement;
+  const rubyToggle = document.getElementById('ruby-toggle') as HTMLButtonElement;
   let entries: VocabEntry[] = [];
   let exportedAt: number | null = null;
   let learning = false;
@@ -175,16 +176,36 @@ export function initWordsView(options: WordsViewOptions): { refresh(): Promise<v
     }
   };
 
+  const setRuby = (on: boolean): void => {
+    rubyToggle.classList.toggle('on', on);
+    rubyToggle.textContent = on ? 'Чтения: вкл.' : 'Чтения';
+  };
+
   const refreshLearning = async (): Promise<void> => {
     const tabId = options.tabId();
-    if (tabId === null) return setLearning(null);
+    if (tabId === null) {
+      setRuby(false);
+      return setLearning(null);
+    }
     try {
       const reply = (await chrome.runtime.sendMessage({ type: 'get-progress', tabId })) as ProgressMessage | undefined;
       setLearning(reply?.progress?.learning === true);
+      setRuby(reply?.progress?.ruby?.on === true);
     } catch {
       setLearning(null);
+      setRuby(false);
     }
   };
+
+  rubyToggle.addEventListener('click', () => {
+    const tabId = options.tabId();
+    if (tabId === null) return;
+    void (chrome.runtime.sendMessage({ type: 'ruby-mode', tabId }) as Promise<ProgressMessage | undefined>).then((reply) => {
+      const error = reply?.error ?? reply?.progress?.ruby?.error;
+      if (error) summary.textContent = error;
+      setRuby(reply?.progress?.ruby?.on === true);
+    });
+  });
 
   learnToggle.addEventListener('click', () => {
     const tabId = options.tabId();

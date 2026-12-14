@@ -31,7 +31,8 @@ function skipped(el: Element): boolean {
   return SKIP.has(el.localName) || el.localName.startsWith('lmt-') || el.classList.contains('lmt-translation');
 }
 
-function blockOf(node: Node): Element | null {
+/** Абзац узла: ближайший предок, который не строчный элемент. */
+export function blockOf(node: Node): Element | null {
   let el = node.parentElement;
   while (el && INLINE.has(el.localName) && el.parentElement) el = el.parentElement;
   return el;

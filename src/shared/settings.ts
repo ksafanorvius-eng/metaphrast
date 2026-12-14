@@ -50,6 +50,8 @@ export interface Settings {
   assistantLength: AnswerLength;
   /** Колода Anki для экспорта «Моих слов» (ROADMAP шаг 7). */
   ankiDeck: string;
+  /** Размер фуриганы и пиньиня, % от текста (RUBY_SCALE). */
+  rubyScale: number;
 }
 
 /** Клавиша-модификатор для наведения — значения KeyboardEvent.key. */
@@ -95,6 +97,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   assistantModel: '',
   assistantLength: 'short',
   ankiDeck: 'LM Translate',
+  rubyScale: 50,
 };
 
 export function isAnswerLength(value: unknown): value is AnswerLength {
@@ -113,6 +116,8 @@ export interface ScaleRange {
 export const SUBTITLE_SCALE: Readonly<ScaleRange> = { min: 50, max: 200, step: 10 };
 /** Карточка выделенного текста: 80–200 %, шаг 10 %. */
 export const CARD_SCALE: Readonly<ScaleRange> = { min: 80, max: 200, step: 10 };
+/** Размер фуриганы и пиньиня над иероглифами, % от текста. */
+export const RUBY_SCALE: Readonly<ScaleRange> = { min: 40, max: 80, step: 10 };
 
 /** Масштаб в процентах в пределах диапазона, кратный шагу; не число — 100 %. */
 export function clampScale(value: unknown, range: ScaleRange): number {

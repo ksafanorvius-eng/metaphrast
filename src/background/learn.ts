@@ -13,6 +13,8 @@ import {
   analyzeChinese,
   analyzeJapanese,
   analyzePlain,
+  furigana,
+  pinyin,
   chatCompletion,
   cleanShortAnswer,
   isChinese,
@@ -26,11 +28,12 @@ import {
   translateAndStore,
   wordInContextMessages,
   type ChatMessage,
+  type RubySpan,
   type TaskQueue,
   type TranslationCache,
   type WordInfo,
 } from '@lm-translate/core';
-import type { LearnLookupMessage, WorkerToContent } from '../shared/messages';
+import type { LearnLookupMessage, RubyRequestMessage, WorkerToContent } from '../shared/messages';
 import { clampConcurrency, getSettings, type Settings } from '../shared/settings';
 import { getJaDictionary, getZhDictionary } from './dictionaries';
 
@@ -76,6 +79,30 @@ export function learnCancel(port: chrome.runtime.Port, requestId: number, deps: 
 export function learnDisconnect(port: chrome.runtime.Port, deps: Pick<LearnDeps, 'queue'>): void {
   for (const job of jobs.get(port)?.values() ?? []) cancelJob(job, deps.queue);
   jobs.delete(port);
+}
+
+export const NO_DICTIONARY = 'Нет словаря: соберите словари (npm run dict), затем npm run build и ⟳ расширения.';
+
+/** Фуригана или пиньинь для абзацев (часть В): словарь грузится при первом обращении. */
+export async function rubyRequest(port: chrome.runtime.Port, message: RubyRequestMessage): Promise<void> {
+  const reply = (spans: RubySpan[][] | null, error: string | null): void => {
+    try {
+      port.postMessage({ type: 'ruby-result', requestId: message.requestId, spans, error } satisfies WorkerToContent);
+    } catch {
+      // вкладку закрыли
+    }
+  };
+  try {
+    if (message.lang === 'ja') {
+      const dict = await getJaDictionary();
+      return dict ? reply(message.texts.map((text) => furigana(dict, text)), null) : reply(null, NO_DICTIONARY);
+    }
+    const dict = await getZhDictionary();
+    return dict ? reply(message.texts.map((text) => pinyin(dict, text, message.locale)), null) : reply(null, NO_DICTIONARY);
+  } catch (err) {
+    console.error(LOG, err);
+    reply(null, String(err));
+  }
 }
 
 /** Слово под курсором: из словаря (японский, китайский) или просто граница слова. */

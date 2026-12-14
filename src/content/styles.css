@@ -32,3 +32,12 @@ li.lmt-translation {
 ::highlight(lmt-word) {
   background-color: rgba(31, 111, 235, 0.25);
 }
+
+/* ROADMAP шаг 7: фуригана и пиньинь расширения. Размер — настройка «Размер чтений» (--lmt-rt-scale).
+   Чтения не выделяются и не копируются вместе с текстом. */
+ruby.lmt-ruby > rt {
+  font-size: calc(var(--lmt-rt-scale, 0.5) * 1em);
+  font-weight: normal;
+  font-style: normal;
+  user-select: none;
+}

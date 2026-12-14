@@ -1,5 +1,5 @@
 import { BUILD_ID } from '../shared/build';
-import { LANGUAGES, STYLES, STYLE_IDS, isStyleId } from '@lm-translate/core';
+import { LANGUAGES, STYLES, STYLE_IDS, isStyleId, normalizeLangCode } from '@lm-translate/core';
 import { sendToBackground, type ProgressMessage, type TermsStatusMessage } from '../shared/messages';
 import type { SubtitleStatus } from '../shared/types';
 import {
@@ -83,6 +83,9 @@ let connectionError: string | null = null;
 let translationError: string | null = null;
 let tabId: number | null = null;
 const learnButton = $<HTMLButtonElement>('learn');
+const rubyButton = $<HTMLButtonElement>('ruby');
+/** Название чтений по языку страницы: фуригана — японский, пиньинь — китайский. */
+let rubyName = 'Чтения';
 let windowId: number | null = null;
 
 function renderError(): void {
@@ -116,7 +119,40 @@ function renderProgress(reply: ProgressMessage): void {
   renderSubtitles(p?.subtitles ?? null);
   learnButton.classList.toggle('on', p?.learning === true);
   learnButton.textContent = p?.learning ? 'Изучение: вкл.' : 'Изучение';
+  if (p?.ruby?.on) rubyButton.hidden = false;
+  rubyButton.classList.toggle('on', p?.ruby?.on === true);
+  rubyButton.textContent = p?.ruby?.on ? `${rubyName}: вкл.` : rubyName;
+  if (p?.ruby?.error) translationError = p.ruby.error;
   renderError();
+}
+
+/** Фуригана / пиньинь во вкладке (ROADMAP шаг 7). */
+async function toggleRuby(): Promise<void> {
+  if (tabId === null) return;
+  rubyButton.disabled = true;
+  try {
+    renderProgress(await sendToBackground({ type: 'ruby-mode', tabId }));
+  } catch (err) {
+    translationError = String(err);
+    renderError();
+  } finally {
+    rubyButton.disabled = false;
+  }
+}
+
+/** Кнопка чтений — на японских и китайских страницах (язык страницы по Chrome). */
+async function showRubyButton(id: number): Promise<void> {
+  try {
+    const lang = normalizeLangCode(await chrome.tabs.detectLanguage(id));
+    if (lang === 'ja') rubyName = 'Фуригана';
+    else if (lang === 'zh' || lang === 'zh-TW') rubyName = 'Пиньинь';
+    else return;
+  } catch {
+    // язык не определился (служебная страница) — кнопки нет
+    return;
+  }
+  rubyButton.hidden = false;
+  rubyButton.textContent = rubyButton.classList.contains('on') ? `${rubyName}: вкл.` : rubyName;
 }
 
 /** Режим изучения во вкладке: клик по слову — разбор (ROADMAP шаг 7). */
@@ -318,6 +354,7 @@ async function init(): Promise<void> {
   tabId = tab?.id ?? null;
   windowId = tab?.windowId ?? null;
   if (tabId === null) translateButton.disabled = true;
+  else void showRubyButton(tabId);
 
   youtubeVideo = /^https:\/\/(www\.|m\.)?youtube\.com\/(watch|shorts\/)/.test(tab?.url ?? '');
   subsBlock.hidden = !youtubeVideo;
@@ -360,6 +397,7 @@ subsSmaller.addEventListener('click', () => changeSubtitleScale(-1));
 subsLarger.addEventListener('click', () => changeSubtitleScale(1));
 $('open-options').addEventListener('click', () => void chrome.runtime.openOptionsPage());
 learnButton.addEventListener('click', () => void toggleLearning());
+rubyButton.addEventListener('click', () => void toggleRuby());
 // Панель открывается прямо в обработчике клика: Chrome разрешает это только в ответ на действие пользователя.
 $('assistant').addEventListener('click', () => {
   if (windowId === null) return;

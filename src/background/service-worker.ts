@@ -23,7 +23,7 @@ import {
 import { BUILD_ID } from '../shared/build';
 import { attachPanelPort, preparePending, type AssistantDeps } from './assistant';
 import { dictionaryInfo } from './dictionaries';
-import { learnCancel, learnDisconnect, learnLookup, type LearnDeps } from './learn';
+import { learnCancel, learnDisconnect, learnLookup, rubyRequest, type LearnDeps } from './learn';
 import { getGlossaryDraft, glossaryForSite, saveGlossaryDraft } from '../shared/glossary-storage';
 import { CONTENT_SCRIPT_ID, YOUTUBE_HOOK_ID, YOUTUBE_MATCHES, plannedScripts } from '../shared/registrations';
 import {
@@ -579,6 +579,8 @@ async function handleMessage(message: RequestMessage): Promise<ResponseMap[Reque
       return subtitles(message.tabId, message.action);
     case 'learn-mode':
       return learnMode(message.tabId, message.on);
+    case 'ruby-mode':
+      return rubyMode(message.tabId, message.on);
     case 'dict-info':
       return { type: 'dict-info', dictionaries: await Promise.all([dictionaryInfo('ja', message.load), dictionaryInfo('zh', message.load)]) };
   }
@@ -754,6 +756,9 @@ async function handlePortMessage(port: chrome.runtime.Port, message: ContentToWo
     case 'learn-more':
       void learnMore(port, message.requestId, message.word);
       break;
+    case 'ruby-request':
+      void rubyRequest(port, message);
+      break;
   }
 }
 
@@ -804,6 +809,18 @@ async function learnMode(tabId: number, on?: boolean): Promise<ProgressMessage> 
   try {
     const { cardScale } = await getSettings();
     return progressReply(await sendToTab(tabId, { type: 'lmt-learn', ...(on !== undefined ? { on } : {}), cardScale }));
+  } catch (err) {
+    return progressReply(null, errorText(err));
+  }
+}
+
+/** Фуригана / пиньинь во вкладке: включить, выключить или переключить. */
+async function rubyMode(tabId: number, on?: boolean): Promise<ProgressMessage> {
+  const injectError = await ensureInjected(tabId);
+  if (injectError) return progressReply(null, injectError);
+  try {
+    const { rubyScale } = await getSettings();
+    return progressReply(await sendToTab(tabId, { type: 'lmt-ruby', ...(on !== undefined ? { on } : {}), scale: rubyScale }));
   } catch (err) {
     return progressReply(null, errorText(err));
   }

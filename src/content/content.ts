@@ -11,6 +11,7 @@
  * страницах заранее и до первого перевода только слушает клавишу) и перевод текста в поле ввода.
  */
 import { LearnMode } from './learn-mode';
+import { RubyMode } from './ruby';
 import {
   PartsAssembler,
   UNKNOWN_LANG,
@@ -56,9 +57,10 @@ import {
   type PageText,
   type Priority,
   type SetupMessage,
+  type RubyResultMessage,
   type WorkerToContent,
 } from '../shared/messages';
-import { CARD_SCALE, SUBTITLE_SCALE, clampScale, isDisplayMode, isHoverKey, stepScale, type DisplayMode } from '../shared/settings';
+import { CARD_SCALE, RUBY_SCALE, SUBTITLE_SCALE, clampScale, isDisplayMode, isHoverKey, stepScale, type DisplayMode } from '../shared/settings';
 import type { TranslationProgress } from '../shared/types';
 import { WorkTimer } from './work-timer';
 
@@ -203,6 +205,17 @@ function main(): void {
     language: (text) => detectTextLanguage(text),
     pageLang: () => sourceLang ?? normalizeLangCode(document.documentElement.lang),
   });
+  // Фуригана и пиньинь (часть В): чтения — из service worker, свои изменения DOM — мимо наблюдателя перевода.
+  const ruby = new RubyMode({
+    request: async (lang, locale, texts) => {
+      const reply = await askWorker<RubyResultMessage>((requestId) => ({ type: 'ruby-request', requestId, lang, locale, texts }));
+      if (!reply.spans) throw new Error(reply.error ?? 'Чтения не получены.');
+      return reply.spans;
+    },
+    quiet: (fn) => dom.quiet(fn),
+    pageLang: () => sourceLang ?? normalizeLangCode(document.documentElement.lang),
+  });
+
   // Выключили крестиком на странице: наведение по Alt снова работает.
   learn.onToggle = () => void applyHoverSettings().catch((err: unknown) => console.warn(LOG, 'Настройки наведения:', err));
 
@@ -213,6 +226,7 @@ function main(): void {
     elapsedMs: timer.elapsed(performance.now()),
     stopped: timer.stopped,
     learning: learn.enabled,
+    ruby: ruby.status(),
     subtitles: youtube?.status() ?? {
       available: findPlayer() !== null,
       state: 'idle',
@@ -630,7 +644,7 @@ function main(): void {
       learn.onMessage(message);
       return;
     }
-    if (message.type === 'subs-cache' || message.type === 'hook-injected') {
+    if (message.type === 'subs-cache' || message.type === 'hook-injected' || message.type === 'ruby-result') {
       pendingReplies.get(message.requestId)?.(message);
       pendingReplies.delete(message.requestId);
       return;
@@ -1101,6 +1115,7 @@ function main(): void {
       const scale = clampScale(changes['subtitleScale']!.newValue, SUBTITLE_SCALE);
       if (scale !== youtube.scale) youtube.setScale(scale, youtube.isShowing);
     }
+    if ('rubyScale' in changes) ruby.setScale(clampScale(changes['rubyScale']!.newValue, RUBY_SCALE));
     if ('cardScale' in changes) {
       card.setScale(clampScale(changes['cardScale']!.newValue, CARD_SCALE));
       learn.card.setScale(clampScale(changes['cardScale']!.newValue, CARD_SCALE));
@@ -1194,6 +1209,12 @@ function main(): void {
           .catch((err: unknown) => console.warn(LOG, 'Настройки наведения:', err))
           .finally(() => sendResponse(progress()));
         return true;
+      case 'lmt-ruby':
+        if (command.scale !== undefined) ruby.setScale(clampScale(command.scale, RUBY_SCALE));
+        if (command.on ?? !ruby.enabled) ruby.enable();
+        else ruby.disable();
+        sendResponse(progress());
+        return false;
       case 'lmt-translate-selection':
         if (command.cardScale !== undefined) card.setScale(clampScale(command.cardScale, CARD_SCALE));
         translateSelection(command.targetLang, command.maxBatchTokens, command.selectionText).then(

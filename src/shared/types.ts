@@ -33,6 +33,16 @@ export interface TranslationProgress {
   subtitles?: SubtitleStatus;
   /** Режим изучения включён: клик по слову — разбор (ROADMAP шаг 7). */
   learning?: boolean;
+  /** Фуригана / пиньинь на странице (ROADMAP шаг 7). */
+  ruby?: RubyStatus;
+}
+
+export interface RubyStatus {
+  on: boolean;
+  /** Абзацев с чтениями / взято всего. */
+  done: number;
+  total: number;
+  error: string | null;
 }
 
 export type SubtitleState = 'idle' | 'waiting' | 'translating' | 'done' | 'error';

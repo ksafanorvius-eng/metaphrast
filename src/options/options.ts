@@ -26,6 +26,7 @@ import {
 import { sendToBackground } from '../shared/messages';
 import {
   CARD_SCALE,
+  RUBY_SCALE,
   SUBTITLE_SCALE,
   clampConcurrency,
   clampScale,
@@ -406,6 +407,29 @@ const cardScaleSelect = $<HTMLSelectElement>('card-scale');
 const assistantModelSelect = $<HTMLSelectElement>('assistant-model');
 const assistantLengthSelect = $<HTMLSelectElement>('assistant-length');
 const ankiDeckInput = $<HTMLInputElement>('anki-deck');
+const rubyScaleSelect = $<HTMLSelectElement>('ruby-scale');
+const dictInfoBox = $('dict-info');
+
+/** Сколько дней словарь можно не обновлять (лицензия JMdict требует регулярно обновлять данные). */
+const DICT_STALE_DAYS = 60;
+
+/** Строка о словарях: какие установлены, даты, источники и лицензии (ROADMAP шаг 7). */
+async function showDictionaries(): Promise<void> {
+  try {
+    const { dictionaries } = await sendToBackground({ type: 'dict-info' });
+    const names: Record<string, string> = { ja: 'Японский', zh: 'Китайский' };
+    const lines = dictionaries.map((d) => {
+      if (!d.installed || !d.header) return `${names[d.lang]}: не установлен — соберите словари (npm run dict), затем npm run build.`;
+      const h = d.header;
+      const age = Math.floor((Date.now() - Date.parse(h.built)) / 86_400_000);
+      const stale = age > DICT_STALE_DAYS ? ` Словарь собран ${age} дн. назад — пора обновить: npm run dict, npm run build.` : '';
+      return `${names[d.lang]}: ${h.source} от ${h.sourceDate}, собран ${h.built}, статей: ${h.entries.toLocaleString('ru')}. ${h.attribution}.${stale}`;
+    });
+    dictInfoBox.replaceChildren(...lines.map((line) => Object.assign(document.createElement('div'), { textContent: line })));
+  } catch (err) {
+    dictInfoBox.textContent = `Не удалось узнать: ${String(err)}`;
+  }
+}
 /** Сохранённая модель помощника: держится в списке, даже если сервер её сейчас не показывает. */
 let savedAssistantModel = '';
 
@@ -473,6 +497,7 @@ async function save(auto: AutoFields, invalid: string[], permission: Promise<boo
     assistantModel: assistantModelSelect.value,
     ...(isAnswerLength(assistantLengthSelect.value) ? { assistantLength: assistantLengthSelect.value } : {}),
     ankiDeck: ankiDeckInput.value.replace(/\s+/g, ' ').trim() || DEFAULT_SETTINGS.ankiDeck,
+    rubyScale: clampScale(Number(rubyScaleSelect.value), RUBY_SCALE),
   };
   await Promise.all([
     saveSettings(modelField.hidden ? { ...common, ...quality } : { ...common, ...quality, model: modelSelect.value }),
@@ -537,6 +562,9 @@ async function init(): Promise<void> {
   renderAssistantModels([]);
   assistantLengthSelect.value = settings.assistantLength;
   ankiDeckInput.value = settings.ankiDeck;
+  rubyScaleSelect.replaceChildren(...scaleOptions(RUBY_SCALE).map((v) => option(String(v), `${v} %`)));
+  rubyScaleSelect.value = String(clampScale(settings.rubyScale, RUBY_SCALE));
+  void showDictionaries();
   defaultStyleSelect.replaceChildren(...STYLE_IDS.map((id) => option(id, STYLES[id].title)));
   defaultStyleSelect.value = settings.style;
   updateBatchHint();

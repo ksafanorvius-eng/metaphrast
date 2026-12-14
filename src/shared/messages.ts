@@ -1,4 +1,4 @@
-import type { AnswerLength, AssistantTask, BatchItem, DictHeader, DictLang, WordInfo } from '@lm-translate/core';
+import type { AnswerLength, AssistantTask, BatchItem, DictHeader, DictLang, RubySpan, WordInfo } from '@lm-translate/core';
 import type { DisplayMode } from './settings';
 import type { ConnectionStatus, TranslationProgress } from './types';
 
@@ -102,6 +102,13 @@ export interface LearnModeMessage {
   on?: boolean;
 }
 
+/** Фуригана / пиньинь во вкладке (ROADMAP шаг 7): включить, выключить или переключить (on не задан). */
+export interface RubyModeMessage {
+  type: 'ruby-mode';
+  tabId: number;
+  on?: boolean;
+}
+
 /** Словари режима изучения (ROADMAP шаг 7): установлены ли; load — загрузить и замерить. */
 export interface DictInfoRequest {
   type: 'dict-info';
@@ -126,6 +133,7 @@ export type RequestMessage =
   | SyncHoverMessage
   | SubtitlesMessage
   | LearnModeMessage
+  | RubyModeMessage
   | DictInfoRequest;
 
 // ---------- service worker → popup/options (ответы) ----------
@@ -213,6 +221,7 @@ export interface ResponseMap {
   'sync-hover': HoverStateMessage;
   subtitles: ProgressMessage;
   'learn-mode': ProgressMessage;
+  'ruby-mode': ProgressMessage;
   'dict-info': DictInfoMessage;
 }
 
@@ -328,6 +337,13 @@ export interface ContentLearnMessage {
   cardScale?: number;
 }
 
+/** Чтения над иероглифами (фуригана, пиньинь); on не задан — переключить. scale — размер подписи, %. */
+export interface ContentRubyMessage {
+  type: 'lmt-ruby';
+  on?: boolean;
+  scale?: number;
+}
+
 export type ContentCommand =
   | ContentCollectContextMessage
   | ContentStartMessage
@@ -338,7 +354,8 @@ export type ContentCommand =
   | ContentCollectTextMessage
   | ContentInputMessage
   | ContentSubtitlesMessage
-  | ContentLearnMessage;
+  | ContentLearnMessage
+  | ContentRubyMessage;
 
 // ---------- порт content ↔ service worker (chrome.runtime.connect) ----------
 
@@ -418,6 +435,15 @@ export interface LearnMoreMessage {
   word: string;
 }
 
+/** Чтения для абзацев: словарь языка (ja, zh) и локаль сегментатора (zh, zh-Hant). */
+export interface RubyRequestMessage {
+  type: 'ruby-request';
+  requestId: number;
+  lang: 'ja' | 'zh';
+  locale: string;
+  texts: string[];
+}
+
 export type ContentToWorker =
   | TranslateBatchMessage
   | ReprioritizeMessage
@@ -428,7 +454,8 @@ export type ContentToWorker =
   | InjectHookMessage
   | LearnLookupMessage
   | LearnCancelMessage
-  | LearnMoreMessage;
+  | LearnMoreMessage
+  | RubyRequestMessage;
 
 export interface BatchPartMessage {
   type: 'batch-part';
@@ -578,6 +605,14 @@ export interface LearnMoreResultMessage {
   error: string | null;
 }
 
+/** Чтения по абзацам (в том же порядке); spans = null — ошибка (нет словаря). */
+export interface RubyResultMessage {
+  type: 'ruby-result';
+  requestId: number;
+  spans: RubySpan[][] | null;
+  error: string | null;
+}
+
 export type WorkerToContent =
   | BatchPartMessage
   | BatchDoneMessage
@@ -587,4 +622,5 @@ export type WorkerToContent =
   | HookInjectedMessage
   | LearnWordMessage
   | LearnUpdateMessage
-  | LearnMoreResultMessage;
+  | LearnMoreResultMessage
+  | RubyResultMessage;
