@@ -81,6 +81,7 @@ export class Renderer {
   private nextId = 1;
   private showingOriginalFlag = false;
   private modeValue: DisplayMode = 'replace';
+  private hintsValue = false;
 
   get showingOriginal(): boolean {
     return this.showingOriginalFlag;
@@ -97,6 +98,15 @@ export class Renderer {
     if (this.showingOriginalFlag) return;
     for (const entry of this.entries.values()) {
       if (entry.state === 'translated') this.render(entry);
+    }
+  }
+
+  /** Оригинал в скобках у названий кнопок (настройка labelHints); переведённые блоки перерисовываются сразу. */
+  setLabelHints(on: boolean): void {
+    if (on === this.hintsValue) return;
+    this.hintsValue = on;
+    for (const entry of this.entries.values()) {
+      if (entry.state === 'translated' && (!this.showingOriginalFlag || entry.dual)) this.render(entry);
     }
   }
 
@@ -284,7 +294,7 @@ export class Renderer {
   private translationNodes(entry: Entry, clone: boolean): Node[] {
     const doc = entry.el.ownerDocument;
     const text = entry.translation ?? '';
-    const nodes = entry.plain ? null : buildTranslation(entry.segment, text, doc, clone);
+    const nodes = entry.plain ? null : buildTranslation(entry.segment, text, doc, clone, this.hintsValue);
     if (nodes !== null) return nodes;
     if (!entry.plain) {
       console.info(LOG, 'Метки в переводе не совпали, вставляю простой текст:', { source: entry.segment.text, text });

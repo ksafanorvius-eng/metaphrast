@@ -137,3 +137,85 @@ describe('buildTranslation и restoreOriginal', () => {
     expect(el.innerHTML).toBe('Прочитайте <a href="/docs">документацию</a>.');
   });
 });
+
+describe('выделение одного служебного слова (ROADMAP шаг 8)', () => {
+  it('em вокруг «and» растворяется в тексте: модели не мешает метка', () => {
+    const el = block('can both automate <em>and</em> augment your work');
+    const seg = segment(el);
+    expect(seg.text).toBe('can both automate and augment your work');
+    expect(seg.slots.size).toBe(0);
+  });
+
+  it('выделенное слово со смыслом остаётся меткой', () => {
+    const el = block('The project provides the <em>what</em> and the <strong>Update</strong> button');
+    expect(segment(el).text).toBe('The project provides the <1>what</1> and the <2>Update</2> button');
+  });
+
+  it('ссылка на служебное слово — всё равно метка (ссылку нельзя потерять)', () => {
+    const el = block('Read <a href="#">and</a> go');
+    expect(segment(el).text).toBe('Read <1>and</1> go');
+  });
+
+  it('откат возвращает em на место', () => {
+    const el = block('both automate <em>and</em> augment');
+    const before = el.innerHTML;
+    const seg = segment(el);
+    const nodes = buildTranslation(seg, 'как автоматизировать, так и усилить', document)!;
+    el.replaceChildren(...nodes);
+    expect(el.querySelector('em')).toBeNull();
+    restoreOriginal(seg);
+    expect(el.innerHTML).toBe(before);
+  });
+});
+
+describe('названия кнопок: оригинал в скобках (ROADMAP шаг 8)', () => {
+  function translate(html: string, translation: string, hints = true): HTMLElement {
+    const el = block(html);
+    const seg = segment(el);
+    el.replaceChildren(...buildTranslation(seg, translation, document, false, hints)!);
+    return el;
+  }
+
+  it('короткое жирное с заглавной внутри предложения — подсказка после перевода', () => {
+    const el = translate('Then go to <b>Settings &gt; Capabilities</b>.', 'Затем перейдите в <1>Настройки > Возможности</1>.');
+    expect(el.textContent).toBe('Затем перейдите в Настройки > Возможности (Settings > Capabilities).');
+    expect(el.querySelector('.lmt-hint')!.textContent).toBe(' (Settings > Capabilities)');
+    expect(el.querySelector('b')!.textContent).toBe('Настройки > Возможности');
+  });
+
+  it('какие выделения считаются названиями', () => {
+    const labels = (html: string) => [...segment(block(html)).labels.values()];
+    expect(labels('Click <strong>Update</strong> on the new version')).toEqual(['Update']);
+    expect(labels('Turn on <strong>Create and edit files</strong> first')).toEqual(['Create and edit files']);
+    expect(labels('<strong>Dictation.</strong> Talk through a problem')).toEqual([]); // вступление в начале блока
+    expect(labels('Claude can work with <strong>your actual files</strong> now')).toEqual([]); // строчная буква
+    expect(labels('This is <strong>A Very Long Bold Phrase Of Many Words</strong> here')).toEqual([]);
+    expect(labels('Open <a href="#"><strong>Settings</strong></a> now')).toEqual([]); // ссылка
+    expect(labels('Press <em>Enter</em> to send')).toEqual([]); // курсив — не кнопка
+  });
+
+  it('название не перевелось (Claude Code) — подсказки нет', () => {
+    const el = translate('Open <b>Claude Code</b> in a terminal', 'Откройте <1>Claude Code</1> в терминале');
+    expect(el.querySelector('.lmt-hint')).toBeNull();
+  });
+
+  it('hints = false — без подсказок', () => {
+    const el = translate('Click <b>Update</b> now', 'Нажмите <1>Обновить</1> сейчас', false);
+    expect(el.querySelector('.lmt-hint')).toBeNull();
+  });
+
+  it('подсказка — текстовый узел, разметка из оригинала не исполняется', () => {
+    const el = translate('Click <b>&lt;img src=x onerror=alert(1)&gt; X</b> now', 'Нажмите <1>Y</1> сейчас');
+    expect(el.querySelector('img')).toBeNull();
+    expect(el.querySelector('.lmt-hint')!.textContent).toBe(' (<img src=x onerror=alert(1)> X)');
+  });
+
+  it('откат убирает подсказку', () => {
+    const el = block('Click <b>Update</b> now');
+    const before = el.innerHTML;
+    const seg = segment(el);
+    el.replaceChildren(...buildTranslation(seg, 'Нажмите <1>Обновить</1> сейчас', document, false, true)!);
+    restoreOriginal(seg);
+    expect(el.innerHTML).toBe(before);
+  });
+});

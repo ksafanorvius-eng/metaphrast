@@ -159,3 +159,41 @@ describe('Renderer', () => {
     expect(r.stats().total).toBe(0);
   });
 });
+
+describe('Renderer: оригинал у названий кнопок (ROADMAP шаг 8)', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '<p>Then click <b>Update</b> to save.</p>'; // фикстура теста
+    p = document.querySelector('p')!;
+  });
+
+  it('по умолчанию выключено; включение и выключение перерисовывают перевод', () => {
+    const r = new Renderer();
+    const id = setup(r);
+    r.applyTranslation(id, 'Затем нажмите <1>Обновить</1>, чтобы сохранить.');
+    expect(p.textContent).toBe('Затем нажмите Обновить, чтобы сохранить.');
+    r.setLabelHints(true);
+    expect(p.textContent).toBe('Затем нажмите Обновить (Update), чтобы сохранить.');
+    r.setLabelHints(false);
+    expect(p.querySelector('.lmt-hint')).toBeNull();
+  });
+
+  it('«оригинал + перевод»: подсказка только в переводе, оригинал не тронут', () => {
+    const r = new Renderer();
+    r.setLabelHints(true);
+    r.setMode('dual');
+    const id = setup(r);
+    r.applyTranslation(id, 'Затем нажмите <1>Обновить</1>, чтобы сохранить.');
+    expect(p.textContent).toBe('Then click Update to save.');
+    expect(p.nextElementSibling!.textContent).toBe('Затем нажмите Обновить (Update), чтобы сохранить.');
+  });
+
+  it('«Показать оригинал» возвращает разметку в точности', () => {
+    const before = p.innerHTML;
+    const r = new Renderer();
+    r.setLabelHints(true);
+    const id = setup(r);
+    r.applyTranslation(id, 'Затем нажмите <1>Обновить</1>, чтобы сохранить.');
+    r.showOriginal();
+    expect(p.innerHTML).toBe(before);
+  });
+});

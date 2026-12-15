@@ -23,6 +23,13 @@ li.lmt-translation {
   display: block;
 }
 
+/* ROADMAP шаг 8: оригинал названия кнопки после перевода — «Настройки (Settings)». Тише текста и без жирного. */
+.lmt-hint {
+  font-weight: normal;
+  font-style: normal;
+  opacity: 0.65;
+}
+
 /* ROADMAP шаг 5: свои субтитры YouTube скрыты, пока показан перевод субтитров (две строки расширения). */
 .lmt-yt-hide-captions .ytp-caption-window-container {
   display: none !important;

@@ -3,7 +3,7 @@
  * общий (ключ `glossary`) и глоссарии сайтов (`glossary:site:<домен>`, ROADMAP шаг 3).
  * Черновик найденных имён до правки пользователем — в chrome.storage.session.
  */
-import { cleanGlossary, type GlossaryEntry } from '@lm-translate/core';
+import { cleanGlossary, withPreset, type GlossaryEntry } from '@lm-translate/core';
 
 export const GLOSSARY_KEY = 'glossary';
 export const SITE_GLOSSARY_PREFIX = 'glossary:site:';
@@ -54,10 +54,13 @@ export function mergeGlossaries(common: readonly GlossaryEntry[], site: readonly
   return cleanGlossary([...common, ...site]);
 }
 
-/** Глоссарий для перевода страницы сайта: общий + сайта. */
-export async function glossaryForSite(site: string | null): Promise<GlossaryEntry[]> {
+/**
+ * Глоссарий для перевода страницы сайта: встроенный «ИИ и разработка» (если presetLang — язык перевода,
+ * а не null) + общий + сайта. При совпадении термина побеждает сайт, затем общий.
+ */
+export async function glossaryForSite(site: string | null, presetLang: string | null = null): Promise<GlossaryEntry[]> {
   const [common, own] = await Promise.all([getGlossary(), site ? getSiteGlossary(site) : Promise.resolve([])]);
-  return mergeGlossaries(common, own);
+  return withPreset(mergeGlossaries(common, own), presetLang);
 }
 
 // ---------- Черновик найденных имён ----------

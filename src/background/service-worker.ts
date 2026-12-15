@@ -47,6 +47,7 @@ import {
   clampConcurrency,
   getSettings,
   normalizeServerUrl,
+  presetLang,
   shouldAutoTranslate,
   siteOf,
   styleFor,
@@ -324,8 +325,9 @@ async function injectHook(port: chrome.runtime.Port, requestId: number): Promise
  */
 async function subsCacheKey(port: chrome.runtime.Port, signature: string, targetLang: string): Promise<string | null> {
   const url = pageUrl(port);
-  const [settings, glossary] = await Promise.all([getSettings(), glossaryForSite(siteOf(url))]);
+  const settings = await getSettings();
   if (!settings.cacheEnabled) return null;
+  const glossary = await glossaryForSite(siteOf(url), presetLang(settings, targetLang));
   const backend = await resolveBackend(settings);
   const profile = resolveProfile(backend.model, settings.profile);
   return cacheKey(`subs|${profile.id}`, backend.model, targetLang, signature, termsSignature(glossary), styleFor(url, settings));
@@ -485,7 +487,7 @@ async function findTerms(tabId: number): Promise<TermsStatusMessage> {
   termsJobs.set(tabId, job);
   queue.push(termsOwner(tabId), 'terms', 'low', async (signal) => {
     try {
-      const known = await glossaryForSite(site);
+      const known = await glossaryForSite(site, presetLang(settings, settings.targetLang));
       const found = await extractTerms(
         text,
         {
@@ -642,7 +644,8 @@ async function acceptBatch(port: chrome.runtime.Port, batch: TranslateBatchMessa
   let context: BatchContext;
   try {
     const url = pageUrl(port);
-    const [settings, glossary] = await Promise.all([getSettings(), glossaryForSite(siteOf(url))]);
+    const settings = await getSettings();
+    const glossary = await glossaryForSite(siteOf(url), presetLang(settings, batch.targetLang));
     const backend = await resolveBackend(settings);
     queue.setConcurrency(clampConcurrency(settings.concurrency));
     context = {

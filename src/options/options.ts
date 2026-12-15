@@ -10,6 +10,7 @@ import {
   glossaryFromCsv,
   glossaryToCsv,
   isProfileId,
+  presetGlossary,
   isStyleId,
   resolveProfile,
   type GlossaryEntry,
@@ -133,6 +134,21 @@ function currentConcurrency(): number {
 }
 
 const useContextInput = $<HTMLInputElement>('use-context');
+const presetGlossaryInput = $<HTMLInputElement>('preset-glossary');
+const labelHintsInput = $<HTMLInputElement>('label-hints');
+
+/** Список встроенного глоссария: «термин → перевод», названия без перевода — одним словом. */
+function showPresetGlossary(): void {
+  const entries = presetGlossary('ru');
+  $('preset-count').textContent = String(entries.length);
+  $('preset-list').replaceChildren(
+    ...entries.map(({ source, target }) => {
+      const line = document.createElement('div');
+      line.textContent = source === target ? source : `${source} → ${target}`;
+      return line;
+    }),
+  );
+}
 const defaultStyleSelect = $<HTMLSelectElement>('default-style');
 
 /** Место под контекст в пределе пачки (как в service worker). */
@@ -486,6 +502,8 @@ async function save(auto: AutoFields, invalid: string[], permission: Promise<boo
   } as const;
   const quality = {
     useContext: useContextInput.checked,
+    presetGlossary: presetGlossaryInput.checked,
+    labelHints: labelHintsInput.checked,
     ...(isStyleId(defaultStyleSelect.value) ? { style: defaultStyleSelect.value } : {}),
     hoverEnabled: hoverEnabledInput.checked,
     ...(isHoverKey(hoverKeySelect.value) ? { hoverKey: hoverKeySelect.value } : {}),
@@ -548,6 +566,9 @@ async function init(): Promise<void> {
   concurrencySelect.value = String(clampConcurrency(settings.concurrency));
   batchInput.value = settings.maxBatchTokens > 0 ? String(settings.maxBatchTokens) : '';
   useContextInput.checked = settings.useContext;
+  presetGlossaryInput.checked = settings.presetGlossary;
+  labelHintsInput.checked = settings.labelHints;
+  showPresetGlossary();
   hoverEnabledInput.checked = settings.hoverEnabled;
   hoverKeySelect.value = settings.hoverKey;
   inputLangSelect.replaceChildren(...LANGUAGES.map((l) => option(l.code, l.ruName)));

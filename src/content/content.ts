@@ -61,7 +61,17 @@ import {
   type RubyResultMessage,
   type WorkerToContent,
 } from '../shared/messages';
-import { CARD_SCALE, RUBY_SCALE, SUBTITLE_SCALE, clampScale, isDisplayMode, isHoverKey, stepScale, type DisplayMode } from '../shared/settings';
+import {
+  CARD_SCALE,
+  DEFAULT_SETTINGS,
+  RUBY_SCALE,
+  SUBTITLE_SCALE,
+  clampScale,
+  isDisplayMode,
+  isHoverKey,
+  stepScale,
+  type DisplayMode,
+} from '../shared/settings';
 import type { TranslationProgress } from '../shared/types';
 import { WorkTimer } from './work-timer';
 
@@ -156,6 +166,7 @@ const MAX_RECONNECTS = 3;
 function main(): void {
   // Перевод длиннее оригинала: блоки фиксированной высоты подстраиваются (news.cn).
   const renderer = new Renderer(new HeightFixer());
+  renderer.setLabelHints(DEFAULT_SETTINGS.labelHints);
   /** Взятые блоки в порядке документа — для контекста пачек. */
   const order = new BlockOrder();
   let assembler = new PartsAssembler();
@@ -1118,14 +1129,22 @@ function main(): void {
       if (scale !== youtube.scale) youtube.setScale(scale, youtube.isShowing);
     }
     if ('rubyScale' in changes) ruby.setScale(clampScale(changes['rubyScale']!.newValue, RUBY_SCALE));
+    if ('labelHints' in changes) applyLabelHints(changes['labelHints']!.newValue);
     if ('cardScale' in changes) {
       card.setScale(clampScale(changes['cardScale']!.newValue, CARD_SCALE));
       learn.card.setScale(clampScale(changes['cardScale']!.newValue, CARD_SCALE));
     }
   });
+  function applyLabelHints(value: unknown): void {
+    const on = typeof value === 'boolean' ? value : DEFAULT_SETTINGS.labelHints;
+    dom.quiet(() => renderer.setLabelHints(on));
+  }
   void chrome.storage.sync
-    .get('cardScale')
-    .then((stored) => card.setScale(clampScale(stored['cardScale'], CARD_SCALE)))
+    .get(['cardScale', 'labelHints'])
+    .then((stored) => {
+      card.setScale(clampScale(stored['cardScale'], CARD_SCALE));
+      applyLabelHints(stored['labelHints']);
+    })
     .catch((err: unknown) => console.warn(LOG, 'Размер карточки:', err));
   // Окно, фаза перехвата: раньше обработчиков YouTube.
   window.addEventListener('keydown', onScaleKey, true);

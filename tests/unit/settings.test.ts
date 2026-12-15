@@ -163,3 +163,13 @@ describe('настройки шага 4', () => {
     expect(isHoverKey('Meta')).toBe(false);
   });
 });
+
+describe('настройки шага 8', () => {
+  it('встроенный глоссарий и оригинал у кнопок включены по умолчанию', async () => {
+    const { DEFAULT_SETTINGS, presetLang } = await import('../../src/shared/settings');
+    expect(DEFAULT_SETTINGS.presetGlossary).toBe(true);
+    expect(DEFAULT_SETTINGS.labelHints).toBe(true);
+    expect(presetLang({ presetGlossary: true }, 'ru')).toBe('ru');
+    expect(presetLang({ presetGlossary: false }, 'ru')).toBeNull();
+  });
+});

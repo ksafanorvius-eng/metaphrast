@@ -8,6 +8,7 @@ export * from './batcher';
 export * from './cache';
 export * from './context';
 export * from './glossary';
+export * from './glossary-presets';
 export * from './lang';
 export * from './llm-client';
 export * from './markers';

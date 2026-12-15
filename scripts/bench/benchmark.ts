@@ -13,6 +13,7 @@
  *   npm run bench -- --model hy-mt3-7b --pages fiction-en,fiction-ja --terms --names-dir scripts/bench
  *   npm run bench -- --model hy-mt3-7b --pages fiction-en --subs manual,asr --batch 900 --concurrency 2
  *   npm run bench -- --model hy-mt3-7b --pages fiction-en,long-en --assistant --concurrency 2
+ *   npm run bench -- --model hy-mt3-7b --course --concurrency 2
  *
  * Результаты: bench-out/<метка>.json (всё) и bench-out/<метка>.md (сводка и переводы).
  */
@@ -48,6 +49,7 @@ import {
 } from '@lm-translate/core';
 import { collectBlocks, wrapRun } from '../../src/content/collector';
 import { runAssistantBench } from './assistant-bench';
+import { runCourseBench } from './course-bench';
 import { runLearnBench } from './learn-bench';
 import { buildTranslation, segment } from '../../src/content/segmenter';
 
@@ -91,6 +93,8 @@ const { values: argv } = parseArgs({
     assistant: { type: 'boolean', default: false },
     /** Режим изучения (ROADMAP шаг 7): выбор значения слова и перевод слова в предложении. */
     learn: { type: 'boolean', default: false },
+    /** Курсы (ROADMAP шаг 8): 10 уроков academy.claude.com без встроенного глоссария и с ним. */
+    course: { type: 'boolean', default: false },
   },
 });
 
@@ -631,6 +635,19 @@ async function main(): Promise<void> {
           }
         }
       }
+    }
+    return;
+  }
+
+  if (argv.course) {
+    for (const model of argv.model!) {
+      await warmUp(model);
+      const profile = resolveProfile(model, argv.profile);
+      const { summary, markdown } = await runCourseBench(argv.server, model, profile, concurrencies[0] ?? 1);
+      console.log(markdown);
+      console.log(summary);
+      await mkdir(argv.out, { recursive: true });
+      await writeFile(`${argv.out}/${label}-course.md`, `${markdown}\n`);
     }
     return;
   }

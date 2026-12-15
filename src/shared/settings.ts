@@ -52,6 +52,10 @@ export interface Settings {
   ankiDeck: string;
   /** Размер фуриганы и пиньиня, % от текста (RUBY_SCALE). */
   rubyScale: number;
+  /** Встроенный глоссарий «ИИ и разработка» (ROADMAP шаг 8), пока только для перевода на русский. */
+  presetGlossary: boolean;
+  /** Оригинал в скобках рядом с переведёнными названиями кнопок и меню: «Настройки (Settings)». */
+  labelHints: boolean;
 }
 
 /** Клавиша-модификатор для наведения — значения KeyboardEvent.key. */
@@ -98,7 +102,16 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   assistantLength: 'short',
   ankiDeck: 'LM Translate',
   rubyScale: 50,
+  // Замер шага 8: без глоссария термины курса переводятся по-разному, а Claude становится «Клодом».
+  presetGlossary: true,
+  // Курсы и справка ссылаются на кнопки английского интерфейса: без оригинала их не найти на экране.
+  labelHints: true,
 };
+
+/** Язык для встроенного глоссария: язык перевода, если глоссарий включён, иначе null. */
+export function presetLang(settings: Pick<Settings, 'presetGlossary'>, targetLang: string): string | null {
+  return settings.presetGlossary ? targetLang : null;
+}
 
 export function isAnswerLength(value: unknown): value is AnswerLength {
   return value === 'short' || value === 'detailed';

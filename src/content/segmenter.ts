@@ -18,6 +18,8 @@ export interface Segment {
   slots: Map<number, Element>;
   /** Исходные дочерние узлы блока и всех затронутых элементов — для отката. */
   snapshot: Array<[Element, Node[]]>;
+  /** Парные метки — названия кнопок и меню (isLabel): номер → исходный текст для подсказки в скобках. */
+  labels: Map<number, string>;
 }
 
 /*
@@ -55,9 +57,52 @@ function collapse(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
 
+/** Оформление, у которого нет своего смысла, кроме выделения. */
+const EMPHASIS = new Set(['em', 'i', 'strong', 'b', 'u']);
+
+/** Служебные слова английского: союзы, частицы, предлоги, связки. */
+const FUNCTION_WORDS = new Set([
+  'and', 'or', 'nor', 'not', 'both', 'either', 'neither', 'but', 'yet', 'so', 'only', 'also', 'even', 'just',
+  'all', 'any', 'no', 'never', 'always', 'very', 'too', 'more', 'most', 'less', 'least', 'than', 'then', 'if',
+  'is', 'are', 'was', 'were', 'be', 'do', 'does', 'did', 'can', 'will', 'must', 'should', 'may', 'might',
+  'to', 'of', 'in', 'on', 'at', 'by', 'for', 'with', 'from', 'as', 'the', 'a', 'an', 'before', 'after',
+]);
+
+/**
+ * Выделено одно служебное слово. Метка вокруг него сбивает модель: «both automate <1>and</1> augment» →
+ * «как <1>, так и</1> усилить» — «автоматизировать» пропадает 10 раз из 10, без метки — 0 из 10
+ * (замер шага 8). Такое выделение растворяется в тексте: в переводе его не будет, смысл сохранится.
+ */
+function isFunctionWordEmphasis(el: Element): boolean {
+  if (!EMPHASIS.has(el.localName) || el.children.length > 0) return false;
+  return FUNCTION_WORDS.has(collapse(el.textContent ?? '').toLowerCase());
+}
+
+const LABEL_TAGS = new Set(['strong', 'b']);
+const LABEL_MAX_WORDS = 5;
+const LABEL_MAX_CHARS = 40;
+
+/**
+ * Короткий жирный текст с заглавной буквы внутри предложения — обычно название кнопки, меню или вкладки:
+ * «go to <b>Settings > Capabilities</b>», «click <b>Update</b>». Его перевод получает оригинал в скобках,
+ * чтобы кнопку можно было найти в английском интерфейсе. Не названия: выделение в начале блока
+ * (вступление «<b>Dictation.</b> Talk…»), со строчной буквы («work with <b>your actual files</b>»),
+ * длинное, со вложенными элементами. На 10 уроках academy.claude.com правило находит все 17 названий;
+ * лишние — названия тарифов («Team plans»), подсказка у них не мешает.
+ * @returns исходный текст названия или null.
+ */
+function labelText(el: Element, textBefore: string): string | null {
+  if (!LABEL_TAGS.has(el.localName) || el.children.length > 0 || !collapse(textBefore)) return null;
+  if (el.closest('a')) return null; // ссылка — не кнопка интерфейса
+  const text = collapse(el.textContent ?? '');
+  if (text.length > LABEL_MAX_CHARS || text.split(' ').length > LABEL_MAX_WORDS) return null;
+  return /^[^\p{L}]*\p{Lu}/u.test(text) || text.includes('>') ? text : null;
+}
+
 /** Строит текст с метками для блока и запоминает его исходную структуру. */
 export function segment(block: Element): Segment {
   const slots = new Map<number, Element>();
+  const labels = new Map<number, string>();
   const snapshot: Array<[Element, Node[]]> = [[block, Array.from(block.childNodes)]];
   let raw = '';
   let plain = '';
@@ -82,7 +127,7 @@ export function segment(block: Element): Segment {
         plain += el.textContent ?? '';
         continue;
       }
-      if (isTransparent(el)) {
+      if (isTransparent(el) || isFunctionWordEmphasis(el)) {
         snapshot.push([el, Array.from(el.childNodes)]);
         walk(el);
         continue;
@@ -90,6 +135,8 @@ export function segment(block: Element): Segment {
       const id = ++counter;
       slots.set(id, el);
       snapshot.push([el, Array.from(el.childNodes)]);
+      const label = labelText(el, plain);
+      if (label !== null) labels.set(id, label);
       raw += `<${id}>`;
       walk(el);
       raw += `</${id}>`;
@@ -99,9 +146,9 @@ export function segment(block: Element): Segment {
 
   // Текст страницы сам похож на метки (например, «<1>» в статье о HTML) — переводим без форматирования.
   if (slots.size === 0 || hasMarkerLikeText(plain)) {
-    return { text: collapse(plain), slots: new Map(), snapshot };
+    return { text: collapse(plain), slots: new Map(), snapshot, labels: new Map() };
   }
-  return { text: collapse(raw), slots, snapshot };
+  return { text: collapse(raw), slots, snapshot, labels };
 }
 
 /**
@@ -115,12 +162,30 @@ function cloneSlot(el: Element, deep: boolean): Element {
   return copy;
 }
 
+/** Класс подсказки с оригиналом названия кнопки: « (Settings)». */
+export const HINT_CLASS = 'lmt-hint';
+
+function hintNode(doc: Document, original: string): HTMLElement {
+  const hint = doc.createElement('span');
+  hint.className = HINT_CLASS;
+  hint.textContent = ` (${original})`;
+  return hint;
+}
+
 /**
  * Собирает узлы перевода: текстовые узлы + те же элементы на местах меток.
  * clone = true — копии элементов вместо них самих: оригинал остаётся на месте нетронутым.
+ * hints = true — после переведённых названий кнопок (Segment.labels) оригинал в скобках;
+ * если перевод совпал с оригиналом (название не переводилось), подсказки нет.
  * Возвращает null, если метки в переводе не совпадают с исходными.
  */
-export function buildTranslation(seg: Segment, rawTranslation: string, doc: Document, clone = false): Node[] | null {
+export function buildTranslation(
+  seg: Segment,
+  rawTranslation: string,
+  doc: Document,
+  clone = false,
+  hints = false,
+): Node[] | null {
   const translation = rawTranslation.trim();
   if (seg.slots.size === 0) return [doc.createTextNode(translation)];
   if (!validateMarkers(seg.text, translation)) return null;
@@ -146,7 +211,12 @@ export function buildTranslation(seg: Segment, rawTranslation: string, doc: Docu
       case 'close': {
         const frame = stack.pop()!;
         frame.el!.replaceChildren(...frame.children);
-        stack[stack.length - 1]!.children.push(frame.el!);
+        const parent = stack[stack.length - 1]!.children;
+        parent.push(frame.el!);
+        const original = hints ? seg.labels.get(token.id) : undefined;
+        if (original !== undefined && collapse(frame.el!.textContent ?? '').toLowerCase() !== original.toLowerCase()) {
+          parent.push(hintNode(doc, original));
+        }
         break;
       }
     }
