@@ -623,6 +623,11 @@ npm run bench -- --model hy-mt3-7b --pages fiction-en,long-en --assistant --conc
 Причина — метка вокруг одного служебного слова; теперь такое выделение уходит модели без метки, и перевод
 полный: «как автоматизировать, так и усилить» (10 из 10 без метки).
 
+**Видео курса** (часть Б): урок «Writing a CLAUDE.md that Claude actually follows», встроенный плеер
+youtube-nocookie.com, интерфейс на русском, Hy-MT3-7B. Плеер включил перевод YouTube; расширение взяло
+английский оригинал (`variant=gemini`), 40 предложений переведены за 14 с (через 6 с после
+«Play» готовы 21 из 40). «Claude MD» из распознанной речи благодаря глоссарию стал «CLAUDE.md».
+
 ## Рекомендации по LM Studio
 
 - Hy-MT3-7B Q8_0, Context Length 8192, GPU Offload — максимум, Max Concurrent Predictions — 4.

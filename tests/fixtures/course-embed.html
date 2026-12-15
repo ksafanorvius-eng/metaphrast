@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Lesson with a video · Course fixture</title></head>
+<body>
+  <!-- Урок со встроенным видео, как на academy.claude.com (ROADMAP шаг 8): плеер — iframe, под ним расшифровка.
+       Переход «Next lesson» — без перезагрузки (SPA): history.pushState и новое содержимое article. -->
+  <article id="lesson">
+    <h1>Writing a good project file</h1>
+    <iframe id="video" width="640" height="360" title="Lesson video"></iframe>
+    <p id="transcript">Here is a trap that catches almost everyone: the file keeps growing.</p>
+  </article>
+  <button id="next" type="button">Next lesson</button>
+  <script>
+    // ?v=…&cued=1 — другое видео и плеер до первого запуска (см. youtube/embed/index.html).
+    const query = new URLSearchParams(location.search);
+    document.getElementById('video').src =
+      `/fixtures/youtube/embed/?v=${query.get('v') ?? 'manual1'}${query.get('cued') ? '&cued=1' : ''}`;
+    document.getElementById('next').addEventListener('click', () => {
+      history.pushState(null, '', '?lesson=2');
+      const article = document.getElementById('lesson');
+      article.replaceChildren();
+      const h1 = document.createElement('h1');
+      h1.textContent = 'Keeping the file short';
+      const p = document.createElement('p');
+      p.id = 'lesson2';
+      p.textContent = 'Every line competes with every other line for attention.';
+      article.append(h1, p);
+    });
+  </script>
+</body>
+</html>

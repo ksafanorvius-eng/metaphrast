@@ -42,7 +42,7 @@ import {
   type FieldText,
 } from './input-translate';
 import { Toast } from './toast';
-import { findPlayer, pageVideoId } from '../youtube/player';
+import { countYoutubeEmbeds, findPlayer, pageVideoId } from '../youtube/player';
 import { scaleKeyDirection } from '../youtube/scale-keys';
 import { YoutubeSubtitles, type SubtitleDeps, type SubtitleOptions } from '../youtube/subtitles';
 import { DomWatcher, ViewportWatcher, analyzeMutations, isNearViewport, type VisibilityChange } from './observers';
@@ -240,6 +240,7 @@ function main(): void {
     stopped: timer.stopped,
     learning: learn.enabled,
     ruby: ruby.status(),
+    videoFrames: window === window.top ? countYoutubeEmbeds() : 0,
     subtitles: youtube?.status() ?? {
       available: findPlayer() !== null,
       state: 'idle',

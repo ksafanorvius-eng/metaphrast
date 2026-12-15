@@ -25,7 +25,15 @@ import { attachPanelPort, preparePending, type AssistantDeps } from './assistant
 import { dictionaryInfo } from './dictionaries';
 import { learnCancel, learnDisconnect, learnLookup, rubyRequest, type LearnDeps } from './learn';
 import { getGlossaryDraft, glossaryForSite, saveGlossaryDraft } from '../shared/glossary-storage';
-import { CONTENT_SCRIPT_ID, YOUTUBE_HOOK_ID, YOUTUBE_MATCHES, plannedScripts } from '../shared/registrations';
+import {
+  CONTENT_SCRIPT_ID,
+  EMBED_CONTENT_ID,
+  EMBED_HOOK_ID,
+  EMBED_ORIGINS,
+  YOUTUBE_HOOK_ID,
+  YOUTUBE_MATCHES,
+  plannedScripts,
+} from '../shared/registrations';
 import {
   PORT_NAME,
   isFromExtensionPage,
@@ -53,7 +61,7 @@ import {
   styleFor,
   type Settings,
 } from '../shared/settings';
-import type { ConnectionStatus, TranslationProgress } from '../shared/types';
+import type { ConnectionStatus, SubtitleStatus, TranslationProgress } from '../shared/types';
 
 const LOG = '[lm-translate]';
 
@@ -117,18 +125,12 @@ async function buildStatus(rawUrl: string, savedModel: string): Promise<Connecti
 
 // ---------- Content script ----------
 
-async function sendToTab(tabId: number, command: ContentCommand): Promise<TranslationProgress> {
-  return (await chrome.tabs.sendMessage(tabId, command)) as TranslationProgress;
-}
-
-/** Живой content script уже есть во вкладке? Скрипт от прежней версии расширения не ответит. */
-async function isInjected(tabId: number): Promise<boolean> {
-  try {
-    await sendToTab(tabId, { type: 'lmt-get-progress' });
-    return true;
-  } catch {
-    return false;
-  }
+/**
+ * Команда content script вкладки. По умолчанию — основной странице (фрейм 0): во встроенных плеерах
+ * YouTube тоже бывает content script (ROADMAP шаг 8), и без frameId ответить мог бы он.
+ */
+async function sendToTab(tabId: number, command: ContentCommand, frameId = 0): Promise<TranslationProgress> {
+  return (await chrome.tabs.sendMessage(tabId, command, { frameId })) as TranslationProgress;
 }
 
 /**
@@ -148,11 +150,17 @@ function progressReply(progress: TranslationProgress | null, error: string | nul
 }
 
 /** Внедряет content script, если его ещё нет. Возвращает текст ошибки или null. */
-async function ensureInjected(tabId: number): Promise<string | null> {
-  if (await isInjected(tabId)) return null;
+async function ensureInjected(tabId: number, frameId = 0): Promise<string | null> {
   try {
-    await chrome.scripting.insertCSS({ target: { tabId }, files: ['content.css'] });
-    await chrome.scripting.executeScript({ target: { tabId }, files: ['content.js'] });
+    await sendToTab(tabId, { type: 'lmt-get-progress' }, frameId);
+    return null;
+  } catch {
+    // скрипта нет — внедряем
+  }
+  try {
+    const target = { tabId, frameIds: [frameId] };
+    await chrome.scripting.insertCSS({ target, files: ['content.css'] });
+    await chrome.scripting.executeScript({ target, files: ['content.js'] });
     return null;
   } catch (err) {
     console.warn(LOG, 'Не удалось внедрить content script:', err);
@@ -239,12 +247,13 @@ let registrationSync: Promise<HoverStateMessage> = Promise.resolve({
 function syncRegistrations(): Promise<HoverStateMessage> {
   registrationSync = registrationSync.catch(() => undefined).then(async () => {
     const settings = await getSettings();
-    const [allSites, youtube] = await Promise.all([
+    const [allSites, youtube, embeds] = await Promise.all([
       chrome.permissions.contains({ origins: ['<all_urls>'] }),
       chrome.permissions.contains({ origins: YOUTUBE_MATCHES }),
+      chrome.permissions.contains({ origins: EMBED_ORIGINS }),
     ]);
-    const planned = plannedScripts(settings, { allSites, youtube });
-    const ours = [CONTENT_SCRIPT_ID, YOUTUBE_HOOK_ID];
+    const planned = plannedScripts(settings, { allSites, youtube, embeds });
+    const ours = [CONTENT_SCRIPT_ID, YOUTUBE_HOOK_ID, EMBED_CONTENT_ID, EMBED_HOOK_ID];
     const existing = new Set((await chrome.scripting.getRegisteredContentScripts({ ids: ours })).map((s) => s.id));
     const stale = ours.filter((id) => existing.has(id) && !planned.some((p) => p.id === id));
     if (stale.length > 0) await chrome.scripting.unregisterContentScripts({ ids: stale });
@@ -275,9 +284,105 @@ chrome.storage.onChanged.addListener((changes, area) => {
 
 // ---------- Субтитры YouTube (ROADMAP шаг 5) ----------
 
-/** Включить или убрать перевод субтитров во вкладке (кнопка в popup). */
+/**
+ * Фреймы вкладки со встроенным плеером YouTube (ROADMAP шаг 8: видео курсов — iframe youtube-nocookie.com).
+ * Видны только фреймы, к которым у расширения есть доступ; остальные executeScript пропускает.
+ */
+async function playerFrames(tabId: number): Promise<number[]> {
+  try {
+    const results = await chrome.scripting.executeScript({
+      target: { tabId, allFrames: true },
+      func: () => window !== window.top && document.getElementById('movie_player') !== null,
+    });
+    return results.filter((r) => r.result === true).map((r) => r.frameId);
+  } catch {
+    return [];
+  }
+}
+
+/** Состояние субтитров встроенного плеера: скрипт ещё не внедрён — плеер есть, перевод не начат. */
+async function frameSubtitles(tabId: number, frameId: number): Promise<SubtitleStatus> {
+  try {
+    const status = (await sendToTab(tabId, { type: 'lmt-get-progress' }, frameId)).subtitles;
+    if (status) return status;
+  } catch {
+    // скрипта во фрейме нет
+  }
+  return { available: true, state: 'idle', videoId: null, total: 0, done: 0, error: null };
+}
+
+/**
+ * Ход перевода вкладки для popup. Если плеера на самой странице нет, а встроенные есть — состояние
+ * субтитров берётся из первого встроенного плеера. Встроенный плеер без доступа к нему тоже даёт кнопку:
+ * доступ popup запросит по нажатию.
+ */
+async function tabProgress(tabId: number): Promise<ProgressMessage> {
+  const reply = await forwardToTab(tabId, { type: 'lmt-get-progress' });
+  if (!reply.progress) return embedsBeforeInjection(tabId, reply);
+  const p = reply.progress;
+  if (!p || p.subtitles?.available || !p.videoFrames) return reply;
+  const [frameId] = await playerFrames(tabId);
+  const subtitles: SubtitleStatus =
+    frameId === undefined
+      ? { available: true, state: 'idle', videoId: null, total: 0, done: 0, error: null }
+      : await frameSubtitles(tabId, frameId);
+  return { ...reply, progress: { ...p, subtitles } };
+}
+
+/**
+ * Страницу ещё не переводили — content script на ней нет, но встроенное видео уже может быть: popup
+ * должен показать кнопку субтитров. Встроенные плееры считаются по адресам фреймов (доступ к странице
+ * даёт activeTab, когда открыт popup). Счёт — как countYoutubeEmbeds в youtube/player.ts.
+ */
+async function embedsBeforeInjection(tabId: number, reply: ProgressMessage): Promise<ProgressMessage> {
+  let videoFrames = 0;
+  try {
+    const [result] = await chrome.scripting.executeScript({
+      target: { tabId, frameIds: [0] },
+      func: () =>
+        Array.from(document.querySelectorAll('iframe'), (f) => {
+          try {
+            const { hostname, pathname } = new URL(f.src, location.href);
+            return /youtube/i.test(hostname + pathname) && pathname.includes('/embed/');
+          } catch {
+            return false;
+          }
+        }).filter(Boolean).length,
+    });
+    videoFrames = typeof result?.result === 'number' ? result.result : 0;
+  } catch {
+    return reply; // служебная страница или нет доступа
+  }
+  if (videoFrames === 0) return reply;
+  const progress: TranslationProgress = {
+    total: 0,
+    done: 0,
+    pending: 0,
+    failed: 0,
+    showingOriginal: false,
+    lastError: null,
+    elapsedMs: null,
+    stopped: false,
+    videoFrames,
+    subtitles: { available: true, state: 'idle', videoId: null, total: 0, done: 0, error: null },
+  };
+  return { ...reply, progress };
+}
+
+const NO_EMBED_ACCESS =
+  'Нет доступа к встроенному видео YouTube. Нажмите кнопку ещё раз и разрешите доступ к youtube-nocookie.com в окне Chrome.';
+
+/**
+ * Включить или убрать перевод субтитров во вкладке (кнопка в popup). Плеер на самой странице (youtube.com)
+ * или встроенный во фреймы (курсы, статьи): тогда команда уходит в каждый встроенный плеер.
+ */
 async function subtitles(tabId: number, action: 'start' | 'stop'): Promise<ProgressMessage> {
-  if (action === 'stop') return forwardToTab(tabId, { type: 'lmt-subtitles', action, targetLang: '', maxBatchTokens: 0, useContext: false, showOriginal: true });
+  if (action === 'stop') {
+    const command: ContentCommand = { type: 'lmt-subtitles', action, targetLang: '', maxBatchTokens: 0, useContext: false, showOriginal: true };
+    for (const frameId of await playerFrames(tabId)) await sendToTab(tabId, command, frameId).catch(() => undefined);
+    const reply = await forwardToTab(tabId, command);
+    return reply.progress?.subtitles?.available ? reply : tabProgress(tabId);
+  }
   let setup: Awaited<ReturnType<typeof translationSetup>>;
   try {
     setup = await translationSetup();
@@ -287,17 +392,28 @@ async function subtitles(tabId: number, action: 'start' | 'stop'): Promise<Progr
   const injectError = await ensureInjected(tabId);
   if (injectError) return progressReply(null, injectError);
   stoppedTabs.delete(tabId);
+  const command: ContentCommand = {
+    type: 'lmt-subtitles',
+    action,
+    targetLang: setup.settings.targetLang,
+    maxBatchTokens: setup.maxBatchTokens,
+    useContext: setup.settings.useContext,
+    showOriginal: setup.settings.youtubeShowOriginal,
+    scale: setup.settings.subtitleScale,
+  };
   try {
-    const progress = await sendToTab(tabId, {
-      type: 'lmt-subtitles',
-      action,
-      targetLang: setup.settings.targetLang,
-      maxBatchTokens: setup.maxBatchTokens,
-      useContext: setup.settings.useContext,
-      showOriginal: setup.settings.youtubeShowOriginal,
-      scale: setup.settings.subtitleScale,
-    });
-    return progressReply(progress);
+    const page = await sendToTab(tabId, { type: 'lmt-get-progress' });
+    if (page.subtitles?.available || !page.videoFrames) return progressReply(await sendToTab(tabId, command));
+    const frames = await playerFrames(tabId);
+    if (frames.length === 0) return progressReply(page, NO_EMBED_ACCESS);
+    let subtitlesStatus: SubtitleStatus | undefined;
+    for (const frameId of frames) {
+      const frameError = await ensureInjected(tabId, frameId);
+      if (frameError) continue;
+      subtitlesStatus ??= (await sendToTab(tabId, command, frameId)).subtitles;
+    }
+    if (!subtitlesStatus) return progressReply(page, NO_EMBED_ACCESS);
+    return progressReply({ ...page, subtitles: subtitlesStatus });
   } catch (err) {
     console.error(LOG, err);
     return progressReply(null, `Страница не ответила: ${String(err)}`);
@@ -551,7 +667,7 @@ async function handleMessage(message: RequestMessage): Promise<ResponseMap[Reque
     case 'show-original':
       return forwardToTab(message.tabId, { type: 'lmt-show-original' });
     case 'get-progress':
-      return forwardToTab(message.tabId, { type: 'lmt-get-progress' });
+      return tabProgress(message.tabId);
     case 'stop':
       return stopTranslation(message.tabId);
     case 'toggle':

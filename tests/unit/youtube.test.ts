@@ -33,7 +33,8 @@ describe('plannedScripts', () => {
     expect(plannedScripts({ hoverEnabled: false, youtubeAuto: true }, { allSites: false, youtube: false })).toEqual([]);
     const both = plannedScripts({ hoverEnabled: true, youtubeAuto: true }, { allSites: true, youtube: false });
     expect(both[0]!.matches).toEqual(ALL_MATCHES);
-    expect(both.map((s) => s.id)).toEqual(['lmt-content', 'lmt-youtube-hook']);
+    // + скрипты встроенных плееров: доступ ко всем сайтам покрывает youtube-nocookie.com (ROADMAP шаг 8).
+    expect(both.map((s) => s.id)).toEqual(['lmt-content', 'lmt-youtube-hook', 'lmt-content-embed', 'lmt-youtube-hook-embed']);
     const local = plannedScripts({ hoverEnabled: true, youtubeAuto: true }, { allSites: false, youtube: true });
     expect(local[0]!.matches).toEqual([...LOCAL_MATCHES, ...YOUTUBE_MATCHES]);
   });

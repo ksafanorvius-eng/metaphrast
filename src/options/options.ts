@@ -42,7 +42,7 @@ import {
   type Settings,
 } from '../shared/settings';
 import type { ConnectionStatus } from '../shared/types';
-import { YOUTUBE_MATCHES } from '../shared/registrations';
+import { YOUTUBE_ORIGINS } from '../shared/registrations';
 
 function $<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -543,8 +543,8 @@ saveButton.addEventListener('click', () => {
   // Разрешение запрашивается прямо в обработчике клика: Chrome показывает запрос только в ответ на действие.
   const { fields, invalid } = readAuto();
   const needsAccess = fields.autoSites.length > 0 || fields.autoLangs.length > 0 || hoverEnabledInput.checked;
-  // Доступ ко всем сайтам (автоперевод, наведение) или только к youtube.com (субтитры) — одним запросом.
-  const origins = needsAccess ? ['<all_urls>'] : youtubeAutoInput.checked ? YOUTUBE_MATCHES : [];
+  // Доступ ко всем сайтам (автоперевод, наведение) или только к YouTube и встроенным плеерам (субтитры) — одним запросом.
+  const origins = needsAccess ? ['<all_urls>'] : youtubeAutoInput.checked ? YOUTUBE_ORIGINS : [];
   const permission = origins.length > 0 ? chrome.permissions.request({ origins }).catch(() => false) : Promise.resolve(true);
   void save(fields, invalid, permission);
 });

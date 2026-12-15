@@ -212,7 +212,8 @@ export async function startMockServer(port = 0, overrides: Partial<MockConfig> =
   }
 
   async function fixture(path: string, res: ServerResponse): Promise<void> {
-    const file = normalize(join(FIXTURES, decodeURIComponent(path)));
+    // Папка — её index.html (встроенный плеер: /fixtures/youtube/embed/?v=…, как youtube.com/embed/…).
+    const file = normalize(join(FIXTURES, decodeURIComponent(path), path.endsWith('/') ? 'index.html' : ''));
     if (!file.startsWith(normalize(FIXTURES))) {
       res.writeHead(403).end();
       return;

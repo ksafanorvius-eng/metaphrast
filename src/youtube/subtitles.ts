@@ -7,6 +7,7 @@ import {
   buildSentences,
   chooseSourceTrack,
   isAlreadyInLanguage,
+  isTranslatedTrack,
   makeBatches,
   normalizeLangCode,
   parseJson3,
@@ -25,7 +26,7 @@ import {
 import type { Priority } from '../shared/messages';
 import type { SubtitleState, SubtitleStatus } from '../shared/types';
 import { SubtitleOverlay } from './overlay';
-import { findPlayer, findVideo, hideNativeCaptions, pageVideoId, requestCaptions } from './player';
+import { findPlayer, findVideo, hideNativeCaptions, pageVideoId, playbackStarted, requestCaptions } from './player';
 import { CONTENT_SOURCE, hookTracks, isHookMessage, isHookReady, type HookMessage } from './protocol';
 
 export interface SubtitleDeps {
@@ -59,6 +60,13 @@ export const TRACK_TIMEOUT_MS = 8000;
 const CONTEXT_SENTENCES = 4;
 /** Сколько ждать ответа скрипта перехвата, прежде чем просить его внедрить. */
 const HOOK_PING_MS = 300;
+/** После запуска встроенного плеера: время, чтобы появилась кнопка CC и плеер сам запросил субтитры. */
+const PLAYBACK_SETTLE_MS = 1500;
+/**
+ * Язык речи, если плеер не отдал список дорожек, а выбрал перевод YouTube. Встроенный плеер 2026 года
+ * (youtube-nocookie.com) списка не отдаёт: getPlayerResponse() — null. Курсы и документация — на английском.
+ */
+const GUESSED_SPOKEN_LANG = 'en';
 
 interface BatchRange {
   first: number;
@@ -90,6 +98,8 @@ export class YoutubeSubtitles {
   private frame: number | null = null;
   private trackTimer: ReturnType<typeof setTimeout> | null = null;
   private hookSeen = false;
+  /** Снять ожидание запуска видео (встроенный плеер до первого «Play»). */
+  private stopWaitingPlayback: (() => void) | null = null;
   /** Номер запуска: ответы на пачки прежней дорожки игнорируются. */
   private generation = 0;
   private readonly deps: SubtitleDeps;
@@ -156,12 +166,43 @@ export class YoutubeSubtitles {
       }
     }
     if (this.track && (pageId === null || this.track.info.videoId === pageId)) return;
-    if (!(await requestCaptions(player))) this.fail('У этого видео нет субтитров.');
+    if (await requestCaptions(player)) return;
+    // Кнопки CC нет до первого запуска только у встроенного плеера (фрейм); на youtube.com она есть сразу.
+    const embedded = this.win !== this.win.top;
+    if (embedded && !playbackStarted(player)) this.waitForPlayback(player);
+    else this.fail('У этого видео нет субтитров.');
+  }
+
+  /**
+   * Встроенный плеер до первого запуска — заставка без кнопки субтитров. Ждём «Play» сколько угодно, потом
+   * включаем субтитры (если плеер не загрузил их сам: с интерфейсом на русском они включены сразу).
+   */
+  private waitForPlayback(player: HTMLElement): void {
+    this.clearTimeout();
+    this.stopWaitingPlayback?.();
+    const onPlaying = (): void => {
+      this.stopWaitingPlayback?.();
+      if (!this.active || this.track) return;
+      this.armTimeout();
+      void sleep(PLAYBACK_SETTLE_MS).then(async () => {
+        if (!this.active || this.track) return;
+        // Кнопки CC может не быть, пока панель плеера скрыта: тогда ждём, что субтитры включат вручную
+        // (через время ожидания armTimeout подскажет, что делать).
+        await requestCaptions(player);
+      });
+    };
+    // События видео не всплывают, но ловятся на плеере в фазе перехвата.
+    player.addEventListener('playing', onPlaying, true);
+    this.stopWaitingPlayback = () => {
+      player.removeEventListener('playing', onPlaying, true);
+      this.stopWaitingPlayback = null;
+    };
   }
 
   /** Убрать перевод субтитров: две строки исчезают, субтитры YouTube возвращаются. */
   stop(): void {
     this.active = false;
+    this.stopWaitingPlayback?.();
     this.resetTrack();
     this.setState('idle');
     this.errorText = null;
@@ -242,7 +283,11 @@ export class YoutubeSubtitles {
     // Плеер выбрал перевод YouTube: автоперевод (tlang) или автоматическую дорожку на языке интерфейса
     // (variant=timing-optimized) — переводим оригинал, тот же запрос с тем же токеном.
     const captured = trackOfUrl(message.url);
-    const source = chooseSourceTrack(captured, hookTracks(message), this.options.targetLang);
+    const tracks = hookTracks(message);
+    let source = chooseSourceTrack(captured, tracks, this.options.targetLang);
+    // Списка дорожек нет, а пойманная — перевод YouTube: пробуем оригинал на английском (тот же токен).
+    const guessed = source === captured && tracks.length === 0 && isTranslatedTrack(captured) && captured.lang !== GUESSED_SPOKEN_LANG;
+    if (guessed) source = { lang: GUESSED_SPOKEN_LANG, kind: 'asr', variant: '' };
     if (source !== captured) {
       body = await this.deps.fetchText(trackUrl(message.url, source));
       info = { ...info, lang: source.lang, kind: source.kind, tlang: '' };
@@ -257,6 +302,10 @@ export class YoutubeSubtitles {
       return; // та же дорожка ещё раз (субтитры выключили и включили)
     }
     const cues = parseJson3(body);
+    if (cues.length === 0 && guessed) {
+      this.fail('Плеер показывает перевод YouTube, а исходные субтитры видео не нашлись. Выберите в плеере субтитры на языке видео.');
+      return;
+    }
     if (cues.length === 0) {
       this.fail(body.trim() ? 'Не удалось разобрать субтитры.' : 'YouTube не отдал субтитры (пустой ответ).');
       return;

@@ -31,6 +31,8 @@ export interface TranslationProgress {
   stopped: boolean;
   /** Перевод субтитров YouTube (ROADMAP шаг 5). */
   subtitles?: SubtitleStatus;
+  /** Встроенных плееров YouTube на странице (iframe; ROADMAP шаг 8). Считает только основная страница. */
+  videoFrames?: number;
   /** Режим изучения включён: клик по слову — разбор (ROADMAP шаг 7). */
   learning?: boolean;
   /** Фуригана / пиньинь на странице (ROADMAP шаг 7). */

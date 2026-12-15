@@ -15,6 +15,7 @@ import {
 } from '../shared/settings';
 import type { ConnectionStatus } from '../shared/types';
 import { progressText } from './progress-text';
+import { YOUTUBE_ORIGINS } from '../shared/registrations';
 
 function $<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -105,9 +106,13 @@ function renderStatus(status: ConnectionStatus): void {
   if (status.model) modelSelect.value = status.model;
 }
 
+/** Встроенных плееров YouTube на странице (курсы, статьи) — для них по нажатию нужен доступ к YouTube. */
+let videoFrames = 0;
+
 function renderProgress(reply: ProgressMessage): void {
   if (!reply.ok) translationError = reply.error;
   const p = reply.progress;
+  if (p) videoFrames = p.videoFrames ?? 0;
   if (p) {
     if (reply.ok) translationError = p.lastError;
     progressBox.hidden = p.total === 0;
@@ -180,7 +185,7 @@ function renderSubtitles(status: SubtitleStatus | null): void {
     : status.state === 'error'
       ? (status.error ?? 'Ошибка')
       : status.state === 'waiting'
-        ? 'Жду субтитры от плеера…'
+        ? 'Жду субтитры от плеера… Если видео ещё не запущено — запустите его.'
         : status.total > 0 && status.state !== 'idle'
           ? `Субтитры: переведено ${status.done} из ${status.total}`
           : '';
@@ -188,8 +193,20 @@ function renderSubtitles(status: SubtitleStatus | null): void {
 
 async function toggleSubtitles(): Promise<void> {
   if (tabId === null) return;
+  // Встроенный плеер — фрейм с youtube-nocookie.com или youtube.com: доступа к нему activeTab не даёт.
+  // Запрос — сразу в обработчике нажатия (Chrome показывает его только в ответ на действие); уже выданный
+  // доступ Chrome подтверждает без окна.
+  const access =
+    !subsActive && !youtubeVideo && videoFrames > 0
+      ? chrome.permissions.request({ origins: YOUTUBE_ORIGINS }).catch(() => false)
+      : Promise.resolve(true);
   subsButton.disabled = true;
   try {
+    if (!(await access)) {
+      translationError = 'Без доступа к YouTube перевести субтитры встроенного видео нельзя.';
+      renderError();
+      return;
+    }
     renderProgress(await sendToBackground({ type: 'subtitles', tabId, action: subsActive ? 'stop' : 'start' }));
   } catch (err) {
     translationError = String(err);

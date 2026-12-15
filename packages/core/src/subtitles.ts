@@ -287,9 +287,13 @@ export interface CaptionTrack {
 
 const sameLang = (a: string, b: string): boolean => a.toLowerCase().split('-')[0] === b.toLowerCase().split('-')[0];
 
-/** Дорожка — машинный перевод YouTube (автоматическая не на языке речи)? */
+/**
+ * Дорожка — машинный перевод YouTube (автоматическая не на языке речи)? Такие помечены
+ * variant=timing-optimized. У оригинала variant пустой, unified или (встроенный плеер, декабрь 2026) gemini —
+ * поэтому признак перевода — именно timing-optimized, а не «любой непустой variant».
+ */
 export function isTranslatedTrack(track: CaptionTrack): boolean {
-  return track.kind === 'asr' && track.variant !== '' && track.variant !== 'unified';
+  return track.kind === 'asr' && track.variant === 'timing-optimized';
 }
 
 /** Язык речи видео: язык автоматической дорожки-оригинала; '' — не известен. */

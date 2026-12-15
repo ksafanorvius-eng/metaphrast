@@ -43,6 +43,13 @@ describe('выбор дорожки', () => {
     expect(chooseSourceTrack(ruOriginal, [ruOriginal, { lang: 'en', kind: 'asr', variant: 'timing-optimized' }], 'ru')).toBe(ruOriginal);
   });
 
+  it('оригинал с variant=gemini (встроенный плеер, 2026) — не перевод; его и берём вместо русского', () => {
+    const enGemini: CaptionTrack = { lang: 'en', kind: 'asr', variant: 'gemini' };
+    expect(isTranslatedTrack(enGemini)).toBe(false);
+    expect(spokenLanguage([ruAsr, enGemini, esAsr])).toBe('en');
+    expect(chooseSourceTrack(ruAsr, [enGemini, ruAsr, esAsr], 'ru')).toBe(enGemini);
+  });
+
   it('списка дорожек нет — пойманная', () => {
     expect(chooseSourceTrack(ruAsr, [], 'ru')).toBe(ruAsr);
   });
