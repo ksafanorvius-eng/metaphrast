@@ -1,6 +1,8 @@
 node_modules/
 dist/
 dist-test/
+# Сохранённые страницы курсов для проверки (чужой контент, могут быть личные данные)
+academy.claude.com/
 test-results/
 playwright-report/
 .claude/settings.local.json
