@@ -4,68 +4,41 @@
  */
 import type { WordInfo } from '@lm-translate/core';
 import { appendRuby } from '../shared/ruby-dom';
+import { CARD_BASE_CSS, adoptCardStyles, cardLogo } from './card-style';
 
-const CSS = `
-:host { all: initial; }
-.card {
-  box-sizing: border-box; width: min(calc(360px * var(--lmt-scale, 1)), calc(100vw - 16px));
-  max-height: 60vh; overflow: auto; padding: 10px 12px; border-radius: 8px;
-  font: calc(14px * var(--lmt-scale, 1))/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: #1f2328; background: #fff;
-  border: 1px solid #d0d7de; box-shadow: 0 8px 24px rgba(31, 35, 40, 0.18);
-}
-.head { display: flex; align-items: center; gap: 8px; color: #59636e; font-size: calc(12px * var(--lmt-scale, 1)); }
-.title { flex: 1; }
-.close {
-  all: unset; cursor: pointer; width: 20px; height: 20px; line-height: 20px; text-align: center;
-  border-radius: 4px; font-size: 16px; color: #59636e;
-}
-.close:hover { background: #eff2f5; }
+const CSS = `${CARD_BASE_CSS}
+.card { width: min(calc(360px * var(--lmt-scale, 1)), calc(100vw - 16px)); max-height: 60vh; }
+.head { margin-bottom: 0; }
 .word { font-size: 1.6em; line-height: 1.6; margin: 2px 0; overflow-wrap: anywhere; }
-.word rt { font-size: 0.45em; color: #59636e; }
+.word rt { font-size: 0.45em; color: var(--muted); }
 .lemma { margin-bottom: 2px; }
-.lemma .reading { color: #59636e; }
-.pos, .muted, .source { color: #59636e; font-size: 0.86em; }
+.lemma .reading { color: var(--muted); }
+.pos, .muted, .source { color: var(--muted); font-size: 0.86em; }
 .section { margin-top: 8px; }
-.label { color: #59636e; font-size: 0.86em; }
+.label { color: var(--muted); font-size: 0.86em; }
 ul, ol { margin: 2px 0 0; padding-left: 20px; }
 li { margin: 1px 0; }
 li.chosen { font-weight: 600; }
-li.chosen::marker { color: #1f6feb; }
-.sense-label { color: #59636e; font-size: 0.86em; margin-right: 4px; }
+li.chosen::marker { color: var(--accent); }
+.sense-label { color: var(--muted); font-size: 0.86em; margin-right: 4px; }
 .context { font-weight: 600; }
-.waiting { color: #59636e; }
-.error { color: #cf222e; font-size: 0.86em; margin-top: 6px; }
+.waiting { color: var(--muted); }
+.error { color: var(--danger); font-size: 0.86em; margin-top: 6px; }
 .buttons { display: flex; gap: 6px; margin-top: 10px; }
 button.action {
-  all: unset; cursor: pointer; padding: 3px 10px; border-radius: 6px; border: 1px solid #d0d7de;
-  background: #f6f8fa; font-size: 0.93em;
+  all: unset; cursor: pointer; padding: 4px 12px; border-radius: var(--radius); border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); font-size: 0.93em; font-weight: 500;
 }
-button.action:hover { background: #eff2f5; }
-button.action:disabled { cursor: default; opacity: 0.7; }
+button.action:first-child { background: var(--accent); border-color: transparent; color: var(--accent-text); }
+button.action:hover { background: var(--surface-2); }
+button.action:first-child:hover { background: var(--accent); filter: brightness(1.08); }
+button.action:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button.action:disabled { cursor: default; opacity: 0.6; }
 .source { margin-top: 8px; }
-@media (prefers-color-scheme: dark) {
-  .card { color: #e6edf3; background: #161b22; border-color: #30363d; }
-  .head, .close, .pos, .muted, .source, .label, .waiting, .lemma .reading, .sense-label, .word rt { color: #9198a1; }
-  .close:hover, button.action:hover { background: #262c36; }
-  button.action { background: #21262d; border-color: #30363d; }
-  .error { color: #ff7b72; }
-}
 `;
 
-let sheet: CSSStyleSheet | null = null;
-
 function applyStyles(root: ShadowRoot): void {
-  try {
-    if (!sheet) {
-      sheet = new CSSStyleSheet();
-      sheet.replaceSync(CSS);
-    }
-    root.adoptedStyleSheets = [sheet];
-  } catch {
-    const style = document.createElement('style');
-    style.textContent = CSS;
-    root.append(style);
-  }
+  adoptCardStyles(root, CSS);
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {
@@ -133,7 +106,7 @@ export class WordCard {
     close.type = 'button';
     close.title = 'Закрыть (Esc)';
     close.addEventListener('click', () => this.close());
-    head.append(el('span', 'title', title), close);
+    head.append(cardLogo(), el('span', 'title', title), close);
     const body = el('div', 'body');
     body.append(el('div', 'waiting', 'Ищу слово…'));
     card.append(head, body);

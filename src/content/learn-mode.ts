@@ -10,6 +10,20 @@ import { normalizeLangCode, rubyFor, vocabId, type VocabEntry, type WordInfo } f
 import type { ContentToWorker, LearnMoreResultMessage, LearnUpdateMessage, LearnWordMessage } from '../shared/messages';
 import { saveWord } from '../shared/vocab-storage';
 import { WordCard } from './word-card';
+import { adoptCardStyles } from './card-style';
+
+/** Плашка «Изучение: клик по слову» в углу окна — цвета акцента Metaphrast. */
+const BADGE_CSS = `
+:host { all: initial; }
+.badge {
+  display: flex; gap: 6px; align-items: center; padding: 4px 6px 4px 12px; border-radius: 999px;
+  font: 12px/1.4 var(--font); color: var(--accent-text); background: var(--accent);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
+}
+.off { all: unset; cursor: pointer; padding: 0 6px; font-size: 15px; color: var(--accent-text); border-radius: 999px; }
+.off:hover { background: rgb(255 255 255 / 0.18); }
+.off:focus-visible { outline: 2px solid var(--accent-text); }
+`;
 
 const LOG = '[lm-translate]';
 
@@ -326,7 +340,7 @@ export class LearnMode {
     };
     this.current = current;
     // В jsdom у Range нет getBoundingClientRect.
-    this.card.open(typeof near?.getBoundingClientRect === 'function' ? near.getBoundingClientRect() : null, 'LM Translate · разбор слова');
+    this.card.open(typeof near?.getBoundingClientRect === 'function' ? near.getBoundingClientRect() : null, 'Metaphrast · разбор слова');
     this.highlight(near);
     const declared = paragraph.lang ? normalizeLangCode(paragraph.lang) : this.host.pageLang();
     const lang = scriptLang(paragraph.text, declared) ?? (paragraph.lang ? declared : await this.host.language(paragraph.text));
@@ -433,19 +447,16 @@ export class LearnMode {
     const host = document.createElement('lmt-learn-badge');
     host.setAttribute('translate', 'no');
     const root = host.attachShadow({ mode: 'open' });
+    adoptCardStyles(root, BADGE_CSS);
     const box = document.createElement('div');
-    box.setAttribute(
-      'style',
-      'all:initial;display:flex;gap:6px;align-items:center;padding:4px 6px 4px 10px;border-radius:14px;' +
-        'font:12px/1.4 system-ui,sans-serif;color:#fff;background:#1f6feb;box-shadow:0 2px 8px rgba(0,0,0,.25)',
-    );
+    box.className = 'badge';
     const label = document.createElement('span');
     label.textContent = 'Изучение: клик по слову';
     const off = document.createElement('button');
     off.type = 'button';
     off.title = 'Выключить режим изучения (Alt+L)';
+    off.className = 'off';
     off.textContent = '×';
-    off.setAttribute('style', 'all:unset;cursor:pointer;padding:0 4px;font-size:14px;color:#fff');
     off.addEventListener('click', () => {
       this.setEnabled(false);
       this.onToggle?.(false);

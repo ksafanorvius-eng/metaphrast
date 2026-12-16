@@ -3,31 +3,21 @@
  * (ROADMAP шаг 4). Как карточка выделенного: shadow DOM, текст только через textContent,
  * хост висит на <html>, вне <body>, чтобы наблюдатель изменений страницы его не видел.
  */
+import { adoptCardStyles } from './card-style';
 
+/** Плашка в цветах, обратных теме: тёмная на светлой странице, светлая — на тёмной. */
 const TOAST_CSS = `
 :host { all: initial; }
 .toast {
-  box-sizing: border-box; max-width: min(360px, calc(100vw - 16px)); padding: 4px 10px; border-radius: 6px;
-  font: 12px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: #fff; background: #1f2328;
-  box-shadow: 0 4px 12px rgba(31, 35, 40, 0.25); overflow-wrap: anywhere;
+  box-sizing: border-box; max-width: min(360px, calc(100vw - 16px)); padding: 5px 10px; border-radius: var(--radius);
+  font: 12px/1.4 var(--font); color: var(--bg); background: var(--text);
+  box-shadow: 0 4px 12px rgb(16 24 40 / 0.25); overflow-wrap: anywhere;
 }
-.toast.error { background: #cf222e; }
+.toast.error { background: var(--danger); color: var(--bg); }
 `;
 
-let sheet: CSSStyleSheet | null = null;
-
 function applyStyles(root: ShadowRoot): void {
-  try {
-    if (!sheet) {
-      sheet = new CSSStyleSheet();
-      sheet.replaceSync(TOAST_CSS);
-    }
-    root.adoptedStyleSheets = [sheet];
-  } catch {
-    const style = document.createElement('style');
-    style.textContent = TOAST_CSS;
-    root.append(style);
-  }
+  adoptCardStyles(root, TOAST_CSS);
 }
 
 export class Toast {

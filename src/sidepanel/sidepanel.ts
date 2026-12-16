@@ -17,6 +17,7 @@ import {
 import { getSettings, isAnswerLength, saveSettings } from '../shared/settings';
 import { renderAnswer } from './answer-view';
 import { initWordsView } from './words-view';
+import { icon, logoMark } from '../shared/icons';
 
 export interface PanelEntry {
   id: string;
@@ -47,7 +48,19 @@ const historyEl = $('history');
 const emptyEl = $('empty');
 const summaryButton = $<HTMLButtonElement>('summary');
 const recapButton = $<HTMLButtonElement>('recap');
-const lengthSelect = $<HTMLSelectElement>('length');
+/** Длина ответа: «Коротко | Подробно» рядом с полем вопроса. */
+const lengthGroup = $('length');
+
+function answerLength(): AnswerLength | undefined {
+  const value = lengthGroup.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')?.dataset.value;
+  return value !== undefined && isAnswerLength(value) ? value : undefined;
+}
+
+function showAnswerLength(length: AnswerLength): void {
+  for (const b of lengthGroup.querySelectorAll<HTMLButtonElement>('button[data-value]')) {
+    b.setAttribute('aria-pressed', String(b.dataset.value === length));
+  }
+}
 const form = $<HTMLFormElement>('ask-form');
 const questionInput = $<HTMLTextAreaElement>('question');
 const stopButton = $<HTMLButtonElement>('stop');
@@ -240,7 +253,7 @@ function ask(task: AssistantTask, extra: { question?: string; fragment?: string;
     Object.assign(entry, { state: 'error', stage: null, error: extra.error });
   } else {
     owners.set(entry.id, id);
-    const length = isAnswerLength(lengthSelect.value) ? lengthSelect.value : undefined;
+    const length = answerLength();
     getPort().postMessage({
       type: 'panel-ask',
       requestId: entry.id,
@@ -302,8 +315,10 @@ function showView(view: 'assistant' | 'words'): void {
   wordsTitle.hidden = view !== 'words';
   assistantTab.classList.toggle('active', view === 'assistant');
   wordsTab.classList.toggle('active', view === 'words');
-  assistantTab.setAttribute('aria-selected', String(view === 'assistant'));
-  wordsTab.setAttribute('aria-selected', String(view === 'words'));
+  for (const [tab, on] of [[assistantTab, view === 'assistant'], [wordsTab, view === 'words']] as const) {
+    tab.setAttribute('aria-selected', String(on));
+    tab.setAttribute('aria-pressed', String(on));
+  }
   if (view === 'words') void words.refreshLearning();
 }
 
@@ -323,7 +338,7 @@ async function switchTab(id: number | null): Promise<void> {
 
 async function init(): Promise<void> {
   const settings = await getSettings();
-  lengthSelect.value = settings.assistantLength;
+  showAnswerLength(settings.assistantLength);
   windowId = (await chrome.windows.getCurrent()).id ?? null;
   if (forcedTab !== null) {
     await switchTab(forcedTab);
@@ -356,8 +371,11 @@ chrome.storage.onChanged.addListener((changes, area) => {
 
 summaryButton.addEventListener('click', () => ask('summary'));
 recapButton.addEventListener('click', () => ask('recap'));
-lengthSelect.addEventListener('change', () => {
-  if (isAnswerLength(lengthSelect.value)) void saveSettings({ assistantLength: lengthSelect.value as AnswerLength });
+lengthGroup.addEventListener('click', (event) => {
+  const value = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-value]')?.dataset.value;
+  if (value === undefined || !isAnswerLength(value)) return;
+  showAnswerLength(value);
+  void saveSettings({ assistantLength: value });
 });
 form.addEventListener('submit', (event) => {
   event.preventDefault();
@@ -374,5 +392,11 @@ questionInput.addEventListener('keydown', (event) => {
 });
 stopButton.addEventListener('click', stop);
 clearButton.addEventListener('click', clear);
+
+// Значки: знак в шапке, стрелка «Спросить», иконки быстрых действий.
+$('logo').append(logoMark());
+$('ask').append(icon('send'));
+summaryButton.prepend(icon('list'));
+recapButton.prepend(icon('book'));
 
 void init();

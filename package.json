@@ -16,7 +16,8 @@
     "mock-server": "node tests/mock-server/server.ts",
     "bench": "node scripts/bench/run.mjs",
     "dict": "node scripts/dict/run.mjs",
-    "icons": "node scripts/icons.mjs"
+    "icons": "node scripts/icons.mjs",
+    "ui-shots": "node scripts/dict/test-dicts.mjs && node build.mjs --test && playwright test --config tests/ui-shots/playwright.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",

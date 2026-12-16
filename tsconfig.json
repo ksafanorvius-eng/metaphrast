@@ -14,7 +14,5 @@
     "isolatedModules": true,
     "skipLibCheck": true
   },
-  "include": ["src", "tests/unit"],
-  // Тест токенов читает ui.css через node:fs — он в tsconfig.node.json.
-  "exclude": ["tests/unit/ui-tokens.test.ts"]
+  "include": ["src", "tests/unit"]
 }

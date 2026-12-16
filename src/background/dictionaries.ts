@@ -7,7 +7,7 @@
 import { parseJaDictionary, parseZhDictionary, type DictHeader, type DictLang, type JaDictionary, type ZhDictionary } from '@lm-translate/core';
 import type { DictInfo } from '../shared/messages';
 
-const LOG = '[LM Translate]';
+const LOG = '[Metaphrast]';
 
 const FILES: Record<DictLang, string> = { ja: 'dict/ja.dict.gz', zh: 'dict/zh.dict.gz' };
 

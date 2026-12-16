@@ -1,73 +1,143 @@
 /*
- * Единый стиль Metaphrast (ROADMAP шаг 10): токены вида «Спокойный».
- * Светлая и тёмная тема — по настройке системы (prefers-color-scheme).
- * :host — чтобы тот же файл работал внутри Shadow DOM карточек на странице: там токены
- * задаются заново и не наследуют одноимённые переменные сайта.
- * Пары «текст / фон» проверяет tests/unit/ui-tokens.test.ts (WCAG AA, не ниже 4,5 : 1).
- * Макеты — docs/design/mockups.html.
+ * Компоненты единого стиля Metaphrast (ROADMAP шаг 10) для страниц расширения: попап, боковая панель,
+ * настройки. Токены (цвета, отступы, шрифт) — в src/shared/ui-tokens.ts: build.mjs ставит их перед этим
+ * файлом в dist/ui.css. Карточки на странице берут токены оттуда же, а компоненты — свои (Shadow DOM).
  */
-:root,
-:host {
-  color-scheme: light dark;
 
-  /* Цвета: светлая тема */
-  --bg: #ffffff;
-  --surface: #f5f6f8;
-  --surface-2: #eceef2;
-  --border: #dfe3e8;
-  --text: #1b1f24;
-  --muted: #5b6470;
-  --accent: #2a64d8;
-  --accent-soft: #e8f0fe;
-  --accent-text: #ffffff;
-  --success: #1d7f46;
-  --danger: #c1352f;
-  --shadow: 0 1px 2px rgb(16 24 40 / 0.06), 0 4px 12px rgb(16 24 40 / 0.08);
+*, *::before, *::after { box-sizing: border-box; }
+html { color-scheme: light dark; }
+body {
+  margin: 0;
+  font: var(--text-md)/1.45 var(--font);
+  color: var(--text);
+  background: var(--bg);
+}
+[hidden] { display: none !important; }
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
-  /* Знак: меандр и подстрочная строка */
-  --logo-bg: #2a64d8;
-  --logo-line: #9fbcf5;
-
-  /* Отступы по сетке 4 px */
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
-  --space-5: 20px;
-  --space-6: 24px;
-
-  /* Скругления */
-  --radius-sm: 6px;
-  --radius: 8px;
-  --radius-lg: 12px;
-
-  /* Шрифт: системный, размеры 12–15 px */
-  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
-  --text-xs: 12px;
-  --text-sm: 13px;
-  --text-md: 14px;
-  --text-lg: 15px;
+/* ---------- Текст ---------- */
+.muted { color: var(--muted); }
+.small { font-size: var(--text-xs); }
+/* Только для экранных дикторов: состояние, которое на экране показано цветом. */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root,
-  :host {
-    /* Цвета: тёмная тема */
-    --bg: #16181c;
-    --surface: #1e2126;
-    --surface-2: #272b31;
-    --border: #33383f;
-    --text: #e8eaed;
-    --muted: #9aa3ad;
-    --accent: #6a96ff;
-    --accent-soft: #1f2a44;
-    --accent-text: #0d1424;
-    --success: #4cc283;
-    --danger: #ff7b72;
-    --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 6px 16px rgb(0 0 0 / 0.35);
-
-    --logo-bg: #3d73e6;
-    --logo-line: #a9c3ff;
-  }
+/* ---------- Знак и название ---------- */
+.logo {
+  width: 28px; height: 28px; border-radius: var(--radius); flex: none;
+  background: var(--logo-bg);
+  display: inline-flex; align-items: center; justify-content: center;
 }
+.logo svg { width: 70%; height: 70%; }
+.wordmark { font-weight: 650; font-size: var(--text-lg); letter-spacing: -0.01em; }
+
+/* ---------- Кнопки ---------- */
+.btn {
+  font: inherit; font-size: var(--text-sm); font-weight: 500;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 32px; padding: 0 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+.btn:hover:not(:disabled) { background: var(--surface-2); }
+.btn.primary { background: var(--accent); border-color: transparent; color: var(--accent-text); }
+.btn.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
+.btn.quiet { border-color: transparent; background: transparent; color: var(--muted); }
+.btn.quiet:hover:not(:disabled) { color: var(--text); }
+.btn.danger { color: var(--danger); border-color: var(--danger); background: transparent; }
+.btn.big { width: 100%; min-height: 44px; font-size: var(--text-lg); font-weight: 600; }
+.btn.small { min-height: 26px; padding: 0 8px; font-size: var(--text-xs); }
+.btn:disabled { opacity: 0.45; cursor: default; }
+.btn svg { width: 16px; height: 16px; flex: none; }
+
+.icon-btn {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 30px; height: 30px; padding: 0; border-radius: var(--radius);
+  color: var(--muted); border: 0; background: transparent; cursor: pointer; font: inherit;
+}
+.icon-btn:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+.icon-btn:disabled { opacity: 0.45; cursor: default; }
+.icon-btn svg { width: 18px; height: 18px; }
+
+/* ---------- Сегментный выбор: «Замена | Рядом» ---------- */
+.seg {
+  display: inline-flex; padding: 3px; gap: 2px;
+  background: var(--surface-2); border-radius: var(--radius);
+}
+.seg button {
+  font: inherit; font-size: 12.5px; border: 0; background: transparent; color: var(--muted);
+  padding: 4px 10px; border-radius: calc(var(--radius) - 2px); cursor: pointer; white-space: nowrap;
+}
+.seg button:hover { color: var(--text); }
+.seg button[aria-pressed="true"] {
+  background: var(--bg); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
+}
+
+/* ---------- Переключатель вместо флажка ---------- */
+.switch { position: relative; display: inline-block; width: 34px; height: 20px; flex: none; }
+.switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; z-index: 1; }
+.switch span { position: absolute; inset: 0; border-radius: 10px; background: var(--border); transition: background 0.15s; }
+.switch span::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 0.25); transition: transform 0.15s;
+}
+.switch input:checked + span { background: var(--accent); }
+.switch input:checked + span::after { transform: translateX(14px); }
+.switch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---------- Поля ---------- */
+.field, select.field, input.field, textarea.field {
+  font: inherit; font-size: var(--text-sm);
+  min-height: 30px; padding: 4px 8px;
+  border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface); color: var(--text);
+}
+select.field { padding-right: 4px; cursor: pointer; }
+textarea.field { resize: vertical; line-height: 1.45; }
+.field:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+
+/* ---------- Фишки ---------- */
+.chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 28px; padding: 0 10px; border-radius: 999px;
+  background: var(--surface-2); color: var(--text); font: inherit; font-size: 12.5px;
+  border: 1px solid transparent; cursor: pointer;
+}
+.chip:hover:not(:disabled) { border-color: var(--border); }
+.chip:disabled { opacity: 0.45; cursor: default; }
+.chip svg { width: 14px; height: 14px; color: var(--muted); }
+.chip.accent { background: var(--accent-soft); color: var(--accent); }
+
+/* ---------- Полоса хода и состояние ---------- */
+.progress { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
+.progress > i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 3px; transition: width 0.3s; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); display: inline-block; flex: none; }
+.dot.ok { background: var(--success); }
+.dot.fail { background: var(--danger); }
+
+/* ---------- Сообщения ---------- */
+.error {
+  color: var(--danger); background: var(--surface); border: 1px solid var(--danger);
+  border-radius: var(--radius); padding: 8px 10px; font-size: var(--text-sm); overflow-wrap: anywhere;
+}
+.card { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); padding: var(--space-3); }
+
+/* ---------- Инструменты: значок над подписью ---------- */
+.tool {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 8px 4px; border-radius: var(--radius); font: inherit; font-size: 11.5px; color: var(--text);
+  border: 0; background: transparent; cursor: pointer; min-width: 0;
+}
+.tool:hover:not(:disabled) { background: var(--surface-2); }
+.tool svg, .tool .glyph { width: 20px; height: 20px; color: var(--muted); }
+.tool .glyph { font-size: 16px; line-height: 20px; font-weight: 600; text-align: center; }
+.tool.on { background: var(--accent-soft); }
+.tool.on svg, .tool.on .glyph { color: var(--accent); }
+.tool:disabled { opacity: 0.4; cursor: default; }
+.tool .label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

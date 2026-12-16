@@ -1,6 +1,6 @@
 // Сборка расширения в dist/. Запуск: node build.mjs [--watch]
 import * as esbuild from 'esbuild';
-import { copyFile, mkdir, readdir, rm } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { watch as fsWatch } from 'node:fs';
 
 const watch = process.argv.includes('--watch');
@@ -18,7 +18,6 @@ const staticFiles = [
   ['src/options/options.html', 'options.html'],
   ['src/sidepanel/sidepanel.html', 'sidepanel.html'],
   ['src/content/styles.css', 'content.css'],
-  ['src/shared/ui.css', 'ui.css'],
   // Иконки расширения (ROADMAP шаг 10): PNG делает npm run icons из icons/*.svg.
   ...[16, 32, 48, 128].map((s) => [`icons/icon-${s}.png`, `icons/icon-${s}.png`]),
 ];
@@ -41,9 +40,20 @@ async function copyDictionaries() {
   await Promise.all(files.map((f) => copyFile(`${dictDir}/${f}`, `${outdir}/dict/${f}`)));
 }
 
+/**
+ * dist/ui.css — общий стиль страниц расширения (ROADMAP шаг 10): токены из src/shared/ui-tokens.ts
+ * (тот же источник, что у карточек на странице) и компоненты из src/shared/ui.css.
+ * ui-tokens.ts Node читает сам (снятие типов), поэтому импорт — с номером сборки: в --watch берётся свежий.
+ */
+async function writeUiCss() {
+  const { TOKENS_CSS } = await import(`./src/shared/ui-tokens.ts?${Date.now()}`);
+  const components = await readFile('src/shared/ui.css', 'utf8');
+  await writeFile(`${outdir}/ui.css`, `${TOKENS_CSS}\n${components}`);
+}
+
 async function copyStatic() {
   await mkdir(`${outdir}/icons`, { recursive: true });
-  await Promise.all(staticFiles.map(([from, to]) => copyFile(from, `${outdir}/${to}`)));
+  await Promise.all([...staticFiles.map(([from, to]) => copyFile(from, `${outdir}/${to}`)), writeUiCss()]);
 }
 
 /**
@@ -94,7 +104,7 @@ if (watch) {
     const ctx = await esbuild.context(options);
     await ctx.watch();
   }
-  for (const [from] of staticFiles) {
+  for (const from of [...staticFiles.map(([f]) => f), 'src/shared/ui.css', 'src/shared/ui-tokens.ts']) {
     fsWatch(from, () => copyStatic().then(() => console.log(`[static] ${from} скопирован`)));
   }
   console.log('Слежение за изменениями… (Ctrl+C для выхода)');

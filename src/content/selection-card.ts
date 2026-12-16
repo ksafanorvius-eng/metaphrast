@@ -3,49 +3,21 @@
  * Стили изолированы в shadow DOM, текст вставляется только через textContent.
  * Хост карточки висит на <html>, вне <body>: наблюдатель изменений страницы его не видит.
  */
+import { CARD_BASE_CSS, adoptCardStyles, cardLogo } from './card-style';
 
-const CARD_CSS = `
-:host { all: initial; }
+const CARD_CSS = `${CARD_BASE_CSS}
 .card {
-  box-sizing: border-box; max-width: min(calc(440px * var(--lmt-scale, 1)), calc(100vw - 16px));
+  max-width: min(calc(440px * var(--lmt-scale, 1)), calc(100vw - 16px));
   min-width: min(calc(220px * var(--lmt-scale, 1)), calc(100vw - 16px));
-  max-height: 50vh; overflow: auto; padding: 10px 12px; border-radius: 8px;
-  font: calc(14px * var(--lmt-scale, 1))/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: #1f2328; background: #fff;
-  border: 1px solid #d0d7de; box-shadow: 0 8px 24px rgba(31, 35, 40, 0.18);
+  max-height: 50vh;
 }
-.head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; color: #59636e; font-size: calc(12px * var(--lmt-scale, 1)); }
-.title { flex: 1; }
-.close {
-  all: unset; cursor: pointer; width: 20px; height: 20px; line-height: 20px; text-align: center;
-  border-radius: 4px; font-size: 16px; color: #59636e;
-}
-.close:hover { background: #eff2f5; }
 .text { white-space: pre-wrap; overflow-wrap: anywhere; }
-.text.waiting { color: #59636e; }
-.text.error { color: #cf222e; }
-@media (prefers-color-scheme: dark) {
-  .card { color: #e6edf3; background: #161b22; border-color: #30363d; }
-  .head, .close, .text.waiting { color: #9198a1; }
-  .close:hover { background: #262c36; }
-  .text.error { color: #ff7b72; }
-}
+.text.waiting { color: var(--muted); }
+.text.error { color: var(--danger); }
 `;
 
-let sheet: CSSStyleSheet | null = null;
-
-/** Стили через adoptedStyleSheets: на них не действует CSP страницы, в отличие от <style>. */
 function applyStyles(root: ShadowRoot): void {
-  try {
-    if (!sheet) {
-      sheet = new CSSStyleSheet();
-      sheet.replaceSync(CARD_CSS);
-    }
-    root.adoptedStyleSheets = [sheet];
-  } catch {
-    const style = document.createElement('style');
-    style.textContent = CARD_CSS;
-    root.append(style);
-  }
+  adoptCardStyles(root, CARD_CSS);
 }
 
 export class SelectionCard {
@@ -99,14 +71,14 @@ export class SelectionCard {
     head.className = 'head';
     const title = document.createElement('span');
     title.className = 'title';
-    title.textContent = 'LM Translate';
+    title.textContent = 'Metaphrast';
     const close = document.createElement('button');
     close.className = 'close';
     close.type = 'button';
     close.title = 'Закрыть';
     close.textContent = '×';
     close.addEventListener('click', () => this.close());
-    head.append(title, close);
+    head.append(cardLogo(), title, close);
     const text = document.createElement('div');
     text.className = 'text';
     card.append(head, text);

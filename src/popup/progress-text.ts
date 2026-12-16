@@ -30,3 +30,23 @@ export function progressText(p: TranslationProgress): string {
   if (p.done === p.total) return `Готово за ${time} · ${p.total} ${blocksWord(p.total)}.`;
   return `Готово за ${time} · ${counts}.`;
 }
+
+/**
+ * Главное действие попапа (ROADMAP шаг 10) — одна большая кнопка:
+ * идёт перевод — «Стоп»; показан оригинал — «Показать перевод»; что-то переведено — «Показать оригинал»;
+ * иначе — «Перевести страницу».
+ */
+export type MainAction = 'translate' | 'stop' | 'show-translation' | 'show-original';
+
+export function mainAction(p: TranslationProgress | null | undefined): MainAction {
+  if (!p) return 'translate';
+  if (p.pending > 0) return 'stop';
+  if (p.showingOriginal) return 'show-translation';
+  if (p.done > 0) return 'show-original';
+  return 'translate';
+}
+
+/** Доля переведённого для полосы хода, 0…1. */
+export function progressFraction(p: TranslationProgress): number {
+  return p.total > 0 ? Math.min(1, p.done / p.total) : 0;
+}

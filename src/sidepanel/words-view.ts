@@ -163,7 +163,7 @@ export function initWordsView(options: WordsViewOptions): { refresh(): Promise<v
     const { ankiDeck } = await getSettings();
     const now = Date.now();
     const text = ankiExport(entries, { deck: ankiDeck, ...(onlyNew && exportedAt !== null ? { since: exportedAt } : {}) });
-    download(`lm-translate-anki-${new Date(now).toISOString().slice(0, 10)}.txt`, text);
+    download(`metaphrast-anki-${new Date(now).toISOString().slice(0, 10)}.txt`, text);
     await markExported(now);
   };
 

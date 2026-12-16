@@ -1,9 +1,6 @@
 // Токены единого стиля (ROADMAP шаг 10): контраст пар «текст / фон» по WCAG AA в обеих темах.
-// Читает файл через Node, поэтому проверяется типами Node (tsconfig.node.json), а не tsconfig.json.
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-
-const css = readFileSync(new URL('../../src/shared/ui.css', import.meta.url), 'utf8');
+import { TOKENS_CSS as css } from '../../src/shared/ui-tokens';
 
 /** Цвета вида #rrggbb из блока CSS. */
 function colors(block: string): Record<string, string> {

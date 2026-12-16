@@ -12,10 +12,12 @@ import {
   stepScale,
   styleFor,
   withSiteStyle,
+  type DisplayMode,
 } from '../shared/settings';
 import type { ConnectionStatus } from '../shared/types';
-import { progressText } from './progress-text';
+import { mainAction, progressFraction, progressText } from './progress-text';
 import { YOUTUBE_ORIGINS } from '../shared/registrations';
+import { icon, logoMark, type IconName } from '../shared/icons';
 
 function $<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -30,19 +32,34 @@ function option(value: string, label: string): HTMLOptionElement {
   return el;
 }
 
+/** Подпись кнопки — в <span class="label">, рядом с иконкой. */
+function setLabel(button: HTMLElement, text: string): void {
+  const label = button.querySelector('.label');
+  if (label) label.textContent = text;
+  else button.textContent = text;
+}
+
+/** Иконка перед подписью кнопки (один раз). */
+function withIcon(button: HTMLElement, name: IconName): void {
+  button.prepend(icon(name));
+}
+
 const dot = $('dot');
 const statusText = $('status-text');
-const modelBlock = $('model-block');
+const statusLabel = $('status-label');
+const statusChip = $('status-chip');
 const modelSelect = $<HTMLSelectElement>('model');
 const langSelect = $<HTMLSelectElement>('target-lang');
+const pageLang = $('page-lang');
 const inputLangSelect = $<HTMLSelectElement>('input-lang');
 const translateButton = $<HTMLButtonElement>('translate');
 const originalButton = $<HTMLButtonElement>('show-original');
 const stopButton = $<HTMLButtonElement>('stop');
+const progBox = $('prog');
+const progressBar = $('progress-bar');
 const progressBox = $('progress');
 const errorBox = $('error');
-const refreshButton = $<HTMLButtonElement>('refresh');
-const modeSelect = $<HTMLSelectElement>('display-mode');
+const modeGroup = $('display-mode');
 const neverRow = $('never-row');
 const neverCheckbox = $<HTMLInputElement>('never-site');
 const siteHost = $('site-host');
@@ -57,6 +74,10 @@ const subsStatusText = $('subs-status');
 const subsScaleValue = $('subs-scale-value');
 const subsSmaller = $<HTMLButtonElement>('subs-smaller');
 const subsLarger = $<HTMLButtonElement>('subs-larger');
+const learnButton = $<HTMLButtonElement>('learn');
+const rubyButton = $<HTMLButtonElement>('ruby');
+const assistantButton = $<HTMLButtonElement>('assistant');
+
 /** Размер субтитров, %: content script применяет его сразу (следит за subtitleScale в chrome.storage). */
 let subtitleScale = 100;
 
@@ -71,23 +92,24 @@ function changeSubtitleScale(direction: 1 | -1): void {
   showSubtitleScale();
   void saveSettings({ subtitleScale });
 }
-/** Страница видео YouTube — кнопка субтитров видна и до первого перевода (content script ещё не внедрён). */
+/** Страница видео YouTube — блок «Видео» виден и до первого перевода (content script ещё не внедрён). */
 let youtubeVideo = false;
 let subsActive = false;
 
 const STALE_WORKER =
   'Расширение пересобрано, но не перезагружено: service worker работает от старой сборки. ' +
-  'Нажмите ⟳ на карточке LM Translate в chrome://extensions и обновите страницу.';
+  'Нажмите ⟳ на карточке Metaphrast в chrome://extensions и обновите страницу.';
 
 /** Ошибка соединения и ошибка перевода показываются в одном блоке; приоритет — у соединения. */
 let connectionError: string | null = null;
 let translationError: string | null = null;
 let tabId: number | null = null;
-const learnButton = $<HTMLButtonElement>('learn');
-const rubyButton = $<HTMLButtonElement>('ruby');
 /** Название чтений по языку страницы: фуригана — японский, пиньинь — китайский. */
 let rubyName = 'Чтения';
+/** Страница японская или китайская — чтения доступны. */
+let rubyLanguage = false;
 let windowId: number | null = null;
+let connected = false;
 
 function renderError(): void {
   const text = connectionError ?? translationError;
@@ -95,19 +117,43 @@ function renderError(): void {
   errorBox.textContent = text ?? '';
 }
 
+/**
+ * Строка состояния в шапке: точка и модель. Модель меняется прямо здесь — список открывается по клику.
+ * Для экранных дикторов то же состояние — словами в #status-text.
+ */
 function renderStatus(status: ConnectionStatus): void {
+  connected = status.connected;
   dot.className = `dot ${status.connected ? 'ok' : 'fail'}`;
   statusText.textContent = status.connected ? `Подключено: ${status.serverUrl}` : `Нет соединения: ${status.serverUrl}`;
+  statusChip.title = status.connected ? `Подключено: ${status.serverUrl}` : `Нет соединения: ${status.serverUrl}`;
   connectionError = status.error;
   renderError();
 
-  modelBlock.hidden = !status.connected;
-  modelSelect.replaceChildren(...status.models.map((m) => option(m.id, m.id)));
-  if (status.model) modelSelect.value = status.model;
+  const hasModels = status.connected && status.models.length > 0;
+  modelSelect.hidden = !hasModels;
+  statusLabel.hidden = hasModels;
+  statusLabel.textContent = !status.connected ? 'нет связи' : 'нет моделей';
+  if (hasModels) {
+    const current = modelSelect.value;
+    const ids = status.models.map((m) => m.id);
+    if (ids.join('\n') !== [...modelSelect.options].map((o) => o.value).join('\n')) {
+      modelSelect.replaceChildren(...ids.map((id) => option(id, id)));
+    }
+    // Пока пользователь держит список открытым, выбор не сбиваем.
+    if (document.activeElement !== modelSelect) modelSelect.value = status.model ?? current;
+  }
 }
 
 /** Встроенных плееров YouTube на странице (курсы, статьи) — для них по нажатию нужен доступ к YouTube. */
 let videoFrames = 0;
+
+function renderMainButton(reply: ProgressMessage['progress']): void {
+  const action = mainAction(reply);
+  translateButton.hidden = action !== 'translate' && action !== 'show-translation';
+  stopButton.hidden = action !== 'stop';
+  originalButton.hidden = action !== 'show-original';
+  setLabel(translateButton, action === 'show-translation' ? 'Показать перевод' : 'Перевести страницу');
+}
 
 function renderProgress(reply: ProgressMessage): void {
   if (!reply.ok) translationError = reply.error;
@@ -115,20 +161,30 @@ function renderProgress(reply: ProgressMessage): void {
   if (p) videoFrames = p.videoFrames ?? 0;
   if (p) {
     if (reply.ok) translationError = p.lastError;
+    progBox.hidden = p.total === 0;
     progressBox.hidden = p.total === 0;
-    progressBox.textContent = progressText(p);
+    // Полоса — только пока идёт перевод; итог — одной строкой с галочкой.
+    progressBar.hidden = p.pending === 0;
+    const bar = progressBar.firstElementChild as HTMLElement | null;
+    if (bar) bar.style.width = `${Math.round(progressFraction(p) * 100)}%`;
+    progressBox.replaceChildren(progressText(p));
+    if (p.pending === 0 && p.done > 0 && !p.stopped && !p.showingOriginal) progressBox.prepend(icon('check'));
     originalButton.disabled = p.done === 0 || p.showingOriginal;
     stopButton.disabled = p.pending === 0;
-    translateButton.textContent = p.showingOriginal ? 'Показать перевод' : 'Перевести страницу';
   }
+  if (p || reply.ok) renderMainButton(p);
   renderSubtitles(p?.subtitles ?? null);
-  learnButton.classList.toggle('on', p?.learning === true);
-  learnButton.textContent = p?.learning ? 'Изучение: вкл.' : 'Изучение';
-  if (p?.ruby?.on) rubyButton.hidden = false;
-  rubyButton.classList.toggle('on', p?.ruby?.on === true);
-  rubyButton.textContent = p?.ruby?.on ? `${rubyName}: вкл.` : rubyName;
+  setTool(learnButton, p?.learning === true);
+  if (p?.ruby?.on) rubyButton.disabled = false;
+  setTool(rubyButton, p?.ruby?.on === true);
   if (p?.ruby?.error) translationError = p.ruby.error;
   renderError();
+}
+
+/** Инструмент внизу: включённый подсвечен. */
+function setTool(button: HTMLButtonElement, on: boolean): void {
+  button.classList.toggle('on', on);
+  button.setAttribute('aria-pressed', String(on));
 }
 
 /** Фуригана / пиньинь во вкладке (ROADMAP шаг 7). */
@@ -141,23 +197,27 @@ async function toggleRuby(): Promise<void> {
     translationError = String(err);
     renderError();
   } finally {
-    rubyButton.disabled = false;
+    rubyButton.disabled = !rubyLanguage && !rubyButton.classList.contains('on');
   }
 }
 
-/** Кнопка чтений — на японских и китайских страницах (язык страницы по Chrome). */
-async function showRubyButton(id: number): Promise<void> {
+/** Язык страницы по Chrome: подпись слева от выбора языка и доступность чтений (японский, китайский). */
+async function showPageLanguage(id: number): Promise<void> {
+  let lang: string;
   try {
-    const lang = normalizeLangCode(await chrome.tabs.detectLanguage(id));
-    if (lang === 'ja') rubyName = 'Фуригана';
-    else if (lang === 'zh' || lang === 'zh-TW') rubyName = 'Пиньинь';
-    else return;
+    lang = normalizeLangCode(await chrome.tabs.detectLanguage(id));
   } catch {
-    // язык не определился (служебная страница) — кнопки нет
+    // язык не определился (служебная страница)
     return;
   }
-  rubyButton.hidden = false;
-  rubyButton.textContent = rubyButton.classList.contains('on') ? `${rubyName}: вкл.` : rubyName;
+  const known = LANGUAGES.find((l) => l.code === lang);
+  if (known) pageLang.textContent = known.ruName;
+  if (lang === 'ja') rubyName = 'Фуригана';
+  else if (lang === 'zh' || lang === 'zh-TW') rubyName = 'Пиньинь';
+  else return;
+  rubyLanguage = true;
+  rubyButton.disabled = false;
+  setLabel(rubyButton, rubyName);
 }
 
 /** Режим изучения во вкладке: клик по слову — разбор (ROADMAP шаг 7). */
@@ -177,9 +237,10 @@ async function toggleLearning(): Promise<void> {
 }
 
 function renderSubtitles(status: SubtitleStatus | null): void {
-  subsBlock.hidden = !(youtubeVideo || status?.available);
+  subsBlock.hidden = !(youtubeVideo || videoFrames > 0 || status?.available);
   subsActive = status !== null && status.state !== 'idle';
-  subsButton.textContent = subsActive ? 'Убрать перевод субтитров' : 'Перевести субтитры';
+  setLabel(subsButton, subsActive ? 'Убрать перевод субтитров' : 'Перевести субтитры');
+  subsButton.classList.toggle('on', subsActive);
   subsStatusText.textContent = !status
     ? ''
     : status.state === 'error'
@@ -216,10 +277,8 @@ async function toggleSubtitles(): Promise<void> {
   }
 }
 
+/** Состояние соединения обновляется само: без связи — чаще, чтобы поймать запуск сервера. */
 async function refreshStatus(): Promise<void> {
-  refreshButton.disabled = true;
-  dot.className = 'dot';
-  statusText.textContent = 'Проверка соединения…';
   try {
     const reply = await sendToBackground({ type: 'get-status' });
     renderStatus(reply.status);
@@ -228,13 +287,19 @@ async function refreshStatus(): Promise<void> {
       renderError();
     }
   } catch (err) {
+    connected = false;
     dot.className = 'dot fail';
+    statusLabel.hidden = false;
+    statusLabel.textContent = 'ошибка';
+    modelSelect.hidden = true;
     statusText.textContent = 'Ошибка расширения';
     connectionError = String(err);
     renderError();
-  } finally {
-    refreshButton.disabled = false;
   }
+}
+
+function scheduleStatus(): void {
+  setTimeout(() => void refreshStatus().finally(scheduleStatus), connected ? 10_000 : 2_000);
 }
 
 async function pollProgress(): Promise<void> {
@@ -277,6 +342,14 @@ async function stop(): Promise<void> {
   await command('stop');
 }
 
+// ---------- Показ: «Вместо оригинала | Рядом» ----------
+
+function renderDisplayMode(mode: DisplayMode): void {
+  for (const b of modeGroup.querySelectorAll<HTMLButtonElement>('button[data-value]')) {
+    b.setAttribute('aria-pressed', String(b.dataset.value === mode));
+  }
+}
+
 // ---------- Поиск имён ----------
 
 let termsState: TermsStatusMessage['state'] = 'idle';
@@ -301,8 +374,10 @@ function renderTerms(status: TermsStatusMessage): void {
 
 function openGlossaryLink(site: string | null): HTMLAnchorElement {
   const link = document.createElement('a');
+  link.href = '#';
   link.textContent = 'Открыть глоссарий';
-  link.addEventListener('click', () => {
+  link.addEventListener('click', (e) => {
+    e.preventDefault();
     const hash = site ? `#glossary=${encodeURIComponent(site)}` : '';
     void chrome.tabs.create({ url: chrome.runtime.getURL(`options.html${hash}`) });
   });
@@ -341,7 +416,7 @@ async function setStyle(site: string, value: string): Promise<void> {
 async function showShortcuts(): Promise<void> {
   const commands = await chrome.commands.getAll();
   const shortcut = commands.find((c) => c.name === 'translate-input')?.shortcut;
-  $('input-shortcut').textContent = shortcut ? `(${shortcut} в поле ввода)` : '';
+  $('input-shortcut').textContent = shortcut ? `(${shortcut})` : '';
 }
 
 /** «Никогда не переводить автоматически»: сайт в списке neverSites (поддомены тоже). */
@@ -351,13 +426,32 @@ async function setNever(site: string, never: boolean): Promise<void> {
   await saveSettings({ neverSites: never ? [...rest, site] : rest });
 }
 
+/** Значки: знак в шапке, иконки кнопок и инструментов. */
+function decorate(): void {
+  $('logo').append(logoMark());
+  $('open-options').append(icon('gear'));
+  $('lang-arrow').replaceWith(icon('arrow'));
+  $('video-icon').replaceWith(icon('cc'));
+  withIcon(translateButton, 'translate');
+  withIcon(stopButton, 'stop');
+  withIcon(originalButton, 'eye');
+  withIcon(learnButton, 'book');
+  const glyph = document.createElement('span');
+  glyph.className = 'glyph';
+  glyph.setAttribute('aria-hidden', 'true');
+  glyph.textContent = 'あ';
+  rubyButton.prepend(glyph);
+  withIcon(assistantButton, 'chat');
+}
+
 async function init(): Promise<void> {
+  decorate();
   const settings = await getSettings();
   langSelect.replaceChildren(...LANGUAGES.map((l) => option(l.code, l.ruName)));
   langSelect.value = settings.targetLang;
   inputLangSelect.replaceChildren(...LANGUAGES.map((l) => option(l.code, l.ruName)));
   inputLangSelect.value = settings.inputTargetLang;
-  modeSelect.value = settings.displayMode;
+  renderDisplayMode(settings.displayMode);
   subtitleScale = clampScale(settings.subtitleScale, SUBTITLE_SCALE);
   showSubtitleScale();
   void showShortcuts();
@@ -371,7 +465,7 @@ async function init(): Promise<void> {
   tabId = tab?.id ?? null;
   windowId = tab?.windowId ?? null;
   if (tabId === null) translateButton.disabled = true;
-  else void showRubyButton(tabId);
+  else void showPageLanguage(tabId);
 
   youtubeVideo = /^https:\/\/(www\.|m\.)?youtube\.com\/(watch|shorts\/)/.test(tab?.url ?? '');
   subsBlock.hidden = !youtubeVideo;
@@ -391,6 +485,7 @@ async function init(): Promise<void> {
   }
 
   await Promise.all([refreshStatus(), pollProgress(), pollTerms()]);
+  scheduleStatus();
   setInterval(() => {
     void pollProgress();
     void pollTerms();
@@ -401,13 +496,15 @@ modelSelect.addEventListener('change', () => void saveSettings({ model: modelSel
 langSelect.addEventListener('change', () => void saveSettings({ targetLang: langSelect.value }));
 inputLangSelect.addEventListener('change', () => void saveSettings({ inputTargetLang: inputLangSelect.value }));
 // Страница перерисовывается сама: content script следит за displayMode в chrome.storage.
-modeSelect.addEventListener('change', () => {
-  if (isDisplayMode(modeSelect.value)) void saveSettings({ displayMode: modeSelect.value });
+modeGroup.addEventListener('click', (e) => {
+  const value = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-value]')?.dataset.value;
+  if (!value || !isDisplayMode(value)) return;
+  renderDisplayMode(value);
+  void saveSettings({ displayMode: value });
 });
 translateButton.addEventListener('click', () => void translate());
 originalButton.addEventListener('click', () => void command('show-original'));
 stopButton.addEventListener('click', () => void stop());
-refreshButton.addEventListener('click', () => void refreshStatus());
 termsButton.addEventListener('click', () => void toggleTerms());
 subsButton.addEventListener('click', () => void toggleSubtitles());
 subsSmaller.addEventListener('click', () => changeSubtitleScale(-1));
@@ -416,7 +513,7 @@ $('open-options').addEventListener('click', () => void chrome.runtime.openOption
 learnButton.addEventListener('click', () => void toggleLearning());
 rubyButton.addEventListener('click', () => void toggleRuby());
 // Панель открывается прямо в обработчике клика: Chrome разрешает это только в ответ на действие пользователя.
-$('assistant').addEventListener('click', () => {
+assistantButton.addEventListener('click', () => {
   if (windowId === null) return;
   chrome.sidePanel.open({ windowId }).then(
     () => window.close(),

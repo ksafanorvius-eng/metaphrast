@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { WorkTimer } from '../../src/content/work-timer';
-import { blocksWord, formatElapsed, progressText } from '../../src/popup/progress-text';
+import { blocksWord, formatElapsed, mainAction, progressFraction, progressText } from '../../src/popup/progress-text';
 import type { TranslationProgress } from '../../src/shared/types';
 
 const base: TranslationProgress = {
@@ -47,6 +47,34 @@ describe('progressText', () => {
   it('без таймера и при показе оригинала — как раньше', () => {
     expect(progressText({ ...base, elapsedMs: null })).toBe('Переведено 10 из 10 блоков.');
     expect(progressText({ ...base, showingOriginal: true })).toBe('Показан оригинал. Переведено 10 из 10 блоков.');
+  });
+});
+
+describe('mainAction — главная кнопка попапа (ROADMAP шаг 10)', () => {
+  it('до перевода и без ответа вкладки — «Перевести страницу»', () => {
+    expect(mainAction(null)).toBe('translate');
+    expect(mainAction(undefined)).toBe('translate');
+    expect(mainAction({ ...base, total: 0, done: 0, elapsedMs: null })).toBe('translate');
+  });
+  it('идёт перевод — «Стоп», даже если часть уже готова', () => {
+    expect(mainAction({ ...base, done: 4, pending: 6 })).toBe('stop');
+    expect(mainAction({ ...base, done: 0, pending: 10 })).toBe('stop');
+  });
+  it('переведено — «Показать оригинал»; показан оригинал — «Показать перевод»', () => {
+    expect(mainAction(base)).toBe('show-original');
+    expect(mainAction({ ...base, done: 3, stopped: true })).toBe('show-original');
+    expect(mainAction({ ...base, showingOriginal: true })).toBe('show-translation');
+  });
+  it('ничего не перевелось (ошибки) — снова «Перевести страницу»', () => {
+    expect(mainAction({ ...base, done: 0, failed: 10 })).toBe('translate');
+  });
+});
+
+describe('progressFraction', () => {
+  it('доля переведённого для полосы хода', () => {
+    expect(progressFraction({ ...base, done: 4, pending: 6 })).toBe(0.4);
+    expect(progressFraction({ ...base, total: 0, done: 0 })).toBe(0);
+    expect(progressFraction(base)).toBe(1);
   });
 });
 
