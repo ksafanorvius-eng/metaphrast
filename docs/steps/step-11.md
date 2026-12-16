@@ -195,6 +195,25 @@ Kwork, Upwork и резюме (задача → решение → стек → 
   исключает.
 - Проверки: typecheck чисто, unit 816, E2E 112 — без изменений.
 
+## Итоги части Е, пункт 2: README (16.12.2026)
+
+- Оба README: сверху значки CI и лицензии, гифка с подписью «ускорено в 2 раза, паузы сокращены»; после списка
+  возможностей — таблица из шести кадров; новые разделы «How it works» / «Как это устроено» (схема Mermaid:
+  content script → service worker + ядро → сервер модели) и «Engineering notes» / «Инженерные детали» (метки
+  вместо HTML и повтор блока со сломанными метками, ядро без браузера, очередь «сначала видимое», настройки по
+  замерам, тесты, словари интерфейса под проверкой компилятора, нет зависимостей в рантайме).
+- Число тестов в README — «больше 800 unit и 110 сквозных», а не точное: точное устаревало бы на каждом шаге.
+- Английский README: путь к адресу сервера — **General → Server address**, кнопка **Check** (было по-русски);
+  в русском добавлен английский вариант пути. `npm run showcase` — в разделе разработки.
+- `package.json`: `description` по-английски и про все три сервера.
+- **Тест ссылок** — `tests/docs/readme-links.test.ts`, а не `tests/unit/`: ему нужен Node (`node:fs`), а
+  `tests/unit` проверяется без типов Node. Папка добавлена в `vitest.config.ts` и `tsconfig.node.json`.
+  Проверяет README обоих языков, CONTRIBUTING, PRIVACY, THIRD_PARTY и README ядра; проверено, что битая
+  картинка роняет тест.
+- Схемы Mermaid из обоих README отрисованы mermaid 11 в Chromium без ошибок.
+- Проверки: typecheck чисто, unit 823 (+7), сборка без изменений. E2E не затронуты (только документация
+  и конфиги тестов).
+
 ## Файлы
 
 | Файл | Часть |
@@ -206,7 +225,7 @@ Kwork, Upwork и резюме (задача → решение → стек → 
 | `_locales/*/messages.json`, `src/shared/i18n.ts` (новые), все `*.html` и строки в `src/` | В |
 | `scripts/package.mjs`, `docs/store/*` (тексты витрины, инструкция) | Г |
 | `src/platform/*`, `manifest.firefox.json`, `build.mjs` (`--firefox`) | Д |
-| `scripts/showcase/*`, `tests/fixtures/showcase/*`, `tests/fixtures/youtube/showcase1.json`, `docs/images/*` (новые), `README.md`, `README.ru.md`, `package.json`, `tsconfig.node.json`, `scripts/tsconfig.json`, `tests/unit/readme-links.test.ts` (новый) | Е |
+| `scripts/showcase/*`, `tests/fixtures/showcase/*`, `tests/fixtures/youtube/showcase1.json`, `docs/images/*` (новые), `README.md`, `README.ru.md`, `package.json`, `tsconfig.node.json`, `scripts/tsconfig.json`, `vitest.config.ts`, `tests/docs/readme-links.test.ts` (новый) | Е |
 
 ## Тесты и критерии готовности
 

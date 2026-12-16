@@ -1,6 +1,15 @@
 # Metaphrast
 
+[![CI](https://github.com/ksafanorvius-eng/metaphrast/actions/workflows/ci.yml/badge.svg)](https://github.com/ksafanorvius-eng/metaphrast/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 [Русская версия](README.ru.md)
+
+<p align="center">
+  <img src="docs/images/demo.gif" width="840" alt="An English article is translated into Russian in place, then the page is scrolled down">
+  <br>
+  <sub>Hy-MT3-7B in LM Studio on an RTX 4080. Sped up 2×, pauses shortened.</sub>
+</p>
 
 A browser extension (Chrome, Edge) that translates web pages with a language model running **on your own
 computer** — through [LM Studio](https://lmstudio.ai/), [Ollama](https://ollama.com/), llama.cpp or any other
@@ -31,6 +40,61 @@ The interface is in English and Russian: it follows the browser language and can
   original names next to translated button labels.
 - **Automatic translation** of chosen sites or languages; light and dark theme.
 
+<table>
+  <tr>
+    <td><img src="docs/images/translate-page.png" alt="Page translated into Russian, popup with progress"></td>
+    <td><img src="docs/images/selection.png" alt="Card with the translation of a selected quote"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/assistant.png" alt="Page summary in the side panel"></td>
+    <td><img src="docs/images/subtitles.png" alt="Video with original and translated subtitles"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/learn.png" alt="Japanese text with furigana and a word analysis card"></td>
+    <td><img src="docs/images/kazakh.png" alt="English article with Kazakh translation under each paragraph"></td>
+  </tr>
+</table>
+
+## How it works
+
+```mermaid
+flowchart LR
+  subgraph browser [Browser]
+    page["Content script<br/>finds text blocks, puts<br/>the translation back"]
+    ui["Popup, side panel,<br/>settings"]
+    sw["Service worker<br/>queue, cache, glossaries"]
+    core[["@metaphrast/core<br/>prompts, batches, markers,<br/>answer checks"]]
+  end
+  server[("Model server on your computer<br/>LM Studio, Ollama, llama.cpp")]
+  page -- "text with markers" --> sw
+  ui --> sw
+  sw --- core
+  sw -- "OpenAI-compatible API" --> server
+```
+
+The page never talks to the model itself: the content script collects text, and only the service worker sends
+requests to the server address from the settings.
+
+## Engineering notes
+
+- **Model output never becomes HTML.** Links, bold text and inline code go to the model as numbered markers
+  (`<1>…</1>`, `<x2/>`). The answer must contain exactly the same markers; it is then rebuilt with DOM methods,
+  not `innerHTML`. A block whose markers come back broken is translated again on its own, and the last resort
+  is plain text without formatting.
+- **The translation engine has no browser in it.** [`packages/core`](packages/core) knows nothing about
+  `chrome.*` or the DOM (a test checks the boundary), so the same code runs in Node for benchmarks.
+- **Visible text first.** A priority queue sends blocks on the screen first; scrolling moves new blocks to the
+  front, and “Stop” cancels everything that belongs to the tab.
+- **Settings chosen by measurement.** Batch size, parallel requests and temperature were picked from benchmarks
+  on real pages ([`docs/benchmark.md`](docs/benchmark.md), in Russian). For example, a batch is limited to
+  1,200 tokens: a 2,000-token batch does not fit in the answer limit, gets cut off and costs 66 % more time.
+- **Tested.** More than 800 unit tests (Vitest) and 110 end-to-end tests that load the extension into Chromium with
+  a mock model server (Playwright), on every push in CI. The pictures above are made by a script with the real
+  model (`npm run showcase`).
+- **Two interface languages, checked by the compiler.** The English dictionary has the type of the Russian one,
+  so a missing string or parameter is a build error.
+- **No runtime dependencies.** TypeScript, Manifest V3, built with esbuild; the extension ships no libraries.
+
 ## Install
 
 The extension is not in the stores yet. Install from source:
@@ -45,8 +109,8 @@ The extension is not in the stores yet. Install from source:
 
 ## Model server
 
-The address is set in the extension settings (**Основное → Адрес сервера**; buttons fill in the usual address
-for each server). **Проверить** (Check) shows which server answered. All three were tested with
+The address is set in the extension settings (**General → Server address**; buttons fill in the usual address
+for each server). **Check** shows which server answered. All three were tested with
 Hy-MT3-7B Q8_0 on an RTX 4080 (December 2026: LM Studio, Ollama 0.40, llama.cpp b13360).
 
 ### LM Studio — `http://localhost:1234/v1`
@@ -103,6 +167,7 @@ npm run typecheck
 npm test             # unit tests (Vitest)
 npm run test:e2e     # end-to-end tests in Chromium with a mock model server (Playwright)
 npm run ui-shots     # screenshots of the UI in light and dark theme → bench-out/ui/
+npm run showcase     # README and store pictures with a real model (LM Studio running) → docs/images/
 npm run bench        # speed and quality benchmarks against a real server
 ```
 

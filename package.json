@@ -2,7 +2,7 @@
   "name": "metaphrast",
   "version": "0.1.0",
   "private": true,
-  "description": "Перевод страниц через локальную модель в LM Studio",
+  "description": "Browser extension that translates web pages with a local language model (LM Studio, Ollama, llama.cpp)",
   "type": "module",
   "engines": {
     "node": ">=24"

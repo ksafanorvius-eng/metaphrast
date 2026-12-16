@@ -7,5 +7,5 @@
     "allowImportingTsExtensions": true,
     "erasableSyntaxOnly": true
   },
-  "include": ["tests/e2e", "tests/ui-shots", "scripts/showcase", "tests/mock-server", "packages/core/tests", "playwright.config.ts", "vitest.config.ts"]
+  "include": ["tests/e2e", "tests/ui-shots", "scripts/showcase", "tests/mock-server", "tests/docs", "packages/core/tests", "playwright.config.ts", "vitest.config.ts"]
 }
