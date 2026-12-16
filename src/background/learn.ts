@@ -35,6 +35,7 @@ import {
 } from '@metaphrast/core';
 import type { LearnLookupMessage, RubyRequestMessage, WorkerToContent } from '../shared/messages';
 import { clampConcurrency, getSettings, type Settings } from '../shared/settings';
+import { t, uiLanguage } from '../shared/i18n';
 import { getJaDictionary, getZhDictionary } from './dictionaries';
 
 const LOG = '[Metaphrast]';
@@ -60,7 +61,7 @@ interface Job {
 const jobs = new Map<chrome.runtime.Port, Map<number, Job>>();
 let ownerSeq = 0;
 
-const aborted = (): LlmError => new LlmError('aborted', 'Остановлено.');
+const aborted = (): LlmError => new LlmError('aborted', t('e_stopped'), undefined, 'aborted', ['stopped']);
 
 function cancelJob(job: Job, queue: LearnDeps['queue']): void {
   job.cancelled = true;
@@ -81,7 +82,7 @@ export function learnDisconnect(port: chrome.runtime.Port, deps: Pick<LearnDeps,
   jobs.delete(port);
 }
 
-export const NO_DICTIONARY = 'Нет словаря: соберите словари (npm run dict), затем npm run build и ⟳ расширения.';
+export const noDictionaryText = (): string => t('w_no_dictionary');
 
 /** Фуригана или пиньинь для абзацев (часть В): словарь грузится при первом обращении. */
 export async function rubyRequest(port: chrome.runtime.Port, message: RubyRequestMessage): Promise<void> {
@@ -95,10 +96,10 @@ export async function rubyRequest(port: chrome.runtime.Port, message: RubyReques
   try {
     if (message.lang === 'ja') {
       const dict = await getJaDictionary();
-      return dict ? reply(message.texts.map((text) => furigana(dict, text)), null) : reply(null, NO_DICTIONARY);
+      return dict ? reply(message.texts.map((text) => furigana(dict, text)), null) : reply(null, noDictionaryText());
     }
     const dict = await getZhDictionary();
-    return dict ? reply(message.texts.map((text) => pinyin(dict, text, message.locale)), null) : reply(null, NO_DICTIONARY);
+    return dict ? reply(message.texts.map((text) => pinyin(dict, text, message.locale)), null) : reply(null, noDictionaryText());
   } catch (err) {
     console.error(LOG, err);
     reply(null, String(err));
@@ -110,7 +111,7 @@ export async function analyzeWord(text: string, offset: number, lang: string): P
   const code = normalizeLangCode(lang);
   if (code === 'ja') {
     const dict = await getJaDictionary();
-    if (dict) return analyzeJapanese(dict, text, offset) ?? analyzePlain(text, offset, code);
+    if (dict) return analyzeJapanese(dict, text, offset, uiLanguage()) ?? analyzePlain(text, offset, code);
   } else if (isChinese(code)) {
     const dict = await getZhDictionary();
     if (dict) return analyzeChinese(dict, text, offset, code === 'zh-TW' ? 'zh-Hant' : 'zh') ?? analyzePlain(text, offset, code);

@@ -5,6 +5,7 @@
 import type { WordInfo } from '@metaphrast/core';
 import { appendRuby } from '../shared/ruby-dom';
 import { CARD_BASE_CSS, adoptCardStyles, cardLogo } from './card-style';
+import { t } from '../shared/i18n';
 
 const CSS = `${CARD_BASE_CSS}
 .card { width: min(calc(360px * var(--lmt-scale, 1)), calc(100vw - 16px)); max-height: 60vh; }
@@ -100,15 +101,15 @@ export class WordCard {
     applyStyles(root);
     const card = el('div', 'card');
     card.setAttribute('role', 'dialog');
-    card.setAttribute('aria-label', 'Разбор слова');
+    card.setAttribute('aria-label', t('l_word_card'));
     const head = el('div', 'head');
     const close = el('button', 'close', '×');
     close.type = 'button';
-    close.title = 'Закрыть (Esc)';
+    close.title = t('c_close_esc');
     close.addEventListener('click', () => this.close());
     head.append(cardLogo(), el('span', 'title', title), close);
     const body = el('div', 'body');
-    body.append(el('div', 'waiting', 'Ищу слово…'));
+    body.append(el('div', 'waiting', t('l_searching')));
     card.append(head, body);
     root.append(card);
     Object.assign(host.style, { position: 'absolute', zIndex: '2147483647', left: '0px', top: '0px' });
@@ -142,7 +143,7 @@ export class WordCard {
 
     if (word.grammar.length > 0) {
       const section = el('div', 'section');
-      section.append(el('div', 'label', 'Грамматика'));
+      section.append(el('div', 'label', t('l_grammar')));
       const list = el('ul');
       for (const step of word.grammar) list.append(el('li', '', step.text));
       section.append(list);
@@ -150,7 +151,7 @@ export class WordCard {
     }
 
     const contextSection = el('div', 'section');
-    contextSection.append(el('div', 'label', 'Здесь'));
+    contextSection.append(el('div', 'label', t('l_here')));
     const context = el('div', 'context waiting', '…');
     contextSection.append(context);
     body.append(contextSection);
@@ -158,7 +159,7 @@ export class WordCard {
     let senses: HTMLOListElement | null = null;
     if (word.senses.length > 0) {
       const section = el('div', 'section');
-      section.append(el('div', 'label', 'Значения'));
+      section.append(el('div', 'label', t('l_senses')));
       senses = el('ol');
       let previous = '';
       for (const sense of word.senses) {
@@ -174,7 +175,7 @@ export class WordCard {
     }
 
     const sentenceSection = el('div', 'section');
-    sentenceSection.append(el('div', 'label', 'Предложение'));
+    sentenceSection.append(el('div', 'label', t('l_sentence')));
     const sentence = el('div', 'sentence waiting', '…');
     sentenceSection.append(sentence);
     body.append(sentenceSection);
@@ -182,12 +183,12 @@ export class WordCard {
     const error = el('div', 'error');
     error.hidden = true;
     const buttons = el('div', 'buttons');
-    const save = el('button', 'action', 'Сохранить');
+    const save = el('button', 'action', t('l_save'));
     save.type = 'button';
     save.addEventListener('click', () => this.onSave?.());
-    const more = el('button', 'action', 'Подробнее');
+    const more = el('button', 'action', t('l_more'));
     more.type = 'button';
-    more.title = 'Объяснение в боковой панели помощника';
+    more.title = t('l_more_title');
     more.addEventListener('click', () => this.onMore?.());
     buttons.append(save, more);
     body.append(error, buttons);

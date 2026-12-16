@@ -34,6 +34,11 @@ export interface HarnessOptions {
    * Объект, а не массив: массив в test.use Playwright принял бы за пару «значение, опции».
    */
   glossary: Record<string, string>;
+  /**
+   * Язык интерфейса расширения (ROADMAP шаг 11): ru — старые тесты проверяют русские надписи;
+   * auto — по языку браузера (Chromium в тестах — английский).
+   */
+  uiLang: string;
 }
 
 export const test = base.extend<{ harness: Harness } & HarnessOptions>({
@@ -41,7 +46,8 @@ export const test = base.extend<{ harness: Harness } & HarnessOptions>({
   fixture: ['article.html', { option: true }],
   extraSettings: [{}, { option: true }],
   glossary: [{}, { option: true }],
-  harness: async ({ cacheEnabled, fixture, extraSettings, glossary }, use) => {
+  uiLang: ['ru', { option: true }],
+  harness: async ({ cacheEnabled, fixture, extraSettings, glossary, uiLang }, use) => {
     // Куски по 64 символа: в Windows таймер не короче ~15 мс, мелкие куски растягивают тест.
     const server = await startMockServer(0, { chunkDelayMs: 5, chunkSize: 64 });
     const context = await chromium.launchPersistentContext('', {
@@ -52,14 +58,23 @@ export const test = base.extend<{ harness: Harness } & HarnessOptions>({
     const sw = async (): Promise<Worker> => context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
     const extensionId = new URL((await sw()).url()).host;
     await (await sw()).evaluate(
-      async ({ serverUrl, cacheEnabled, extraSettings, glossary }) => {
-        await chrome.storage.sync.set({ serverUrl, model: '', profile: '', cacheEnabled, targetLang: 'ru', ...extraSettings });
+      async ({ serverUrl, cacheEnabled, extraSettings, glossary, uiLang }) => {
+        await chrome.storage.sync.set({
+          serverUrl,
+          model: '',
+          profile: '',
+          cacheEnabled,
+          targetLang: 'ru',
+          uiLanguage: uiLang,
+          ...extraSettings,
+        });
         await chrome.storage.local.set({ glossary });
       },
       {
         serverUrl: `${server.url}/v1`,
         cacheEnabled,
         extraSettings,
+        uiLang,
         glossary: Object.entries(glossary).map(([source, target]) => ({ source, target })),
       },
     );

@@ -14,17 +14,37 @@ import type { BatchItem, ModelInfo } from './types';
 
 export type LlmErrorKind = 'network' | 'timeout' | 'http' | 'context' | 'bad-response' | 'no-models' | 'aborted';
 
-/** Ошибка обращения к серверу модели; message — готовый текст для пользователя. */
+/**
+ * Что именно случилось — для текста ошибки на языке интерфейса (ROADMAP шаг 11, часть В): message — русский
+ * текст ядра, а расширение по коду и параметрам собирает свой.
+ */
+export type LlmErrorCode =
+  | LlmErrorKind
+  | 'bad-json'
+  | 'bad-api'
+  | 'bad-chat-response'
+  | 'no-content'
+  | 'empty-translation'
+  | 'missing-blocks'
+  /** Адрес сервера в настройках не похож на адрес (проверяет расширение). */
+  | 'bad-url';
+
+/** Ошибка обращения к серверу модели; message — готовый текст для пользователя (по-русски). */
 export class LlmError extends Error {
   readonly kind: LlmErrorKind;
   /** HTTP-статус, если ошибку вернул сервер. */
   readonly status: number | undefined;
+  readonly code: LlmErrorCode;
+  /** Подробности для текста: адрес сервера, ответ сервера, число блоков. */
+  readonly params: readonly (string | number)[];
 
-  constructor(kind: LlmErrorKind, message: string, status?: number) {
+  constructor(kind: LlmErrorKind, message: string, status?: number, code: LlmErrorCode = kind, params: readonly (string | number)[] = []) {
     super(message);
     this.name = 'LlmError';
     this.kind = kind;
     this.status = status;
+    this.code = code;
+    this.params = params;
   }
 }
 
@@ -58,7 +78,8 @@ async function withDeadline<T>(
   } catch (err) {
     if (external?.aborted) throw new LlmError('aborted', 'Перевод отменён.');
     if (timer.signal.aborted) {
-      throw new LlmError('timeout', `Сервер ${baseUrl} не ответил за ${Math.round(timeoutMs / 1000)} с.`);
+      const seconds = Math.round(timeoutMs / 1000);
+      throw new LlmError('timeout', `Сервер ${baseUrl} не ответил за ${seconds} с.`, undefined, 'timeout', [baseUrl, seconds]);
     }
     throw err;
   } finally {
@@ -74,9 +95,11 @@ const CONTEXT_HINT =
   'уменьшите размер пачки или число параллельных запросов в настройках.';
 
 /** Ошибка сервера: переполнение контекста — отдельный вид, его не повторяют, а делят пачку. */
-function serverError(message: string, status?: number): LlmError {
-  if (CONTEXT_OVERFLOW.test(message)) return new LlmError('context', `${CONTEXT_HINT} (${message.slice(0, 200)})`, status);
-  return new LlmError('http', message, status);
+function serverError(message: string, status?: number, statusLine = '', detail = ''): LlmError {
+  if (CONTEXT_OVERFLOW.test(message)) {
+    return new LlmError('context', `${CONTEXT_HINT} (${message.slice(0, 200)})`, status, 'context', [(detail || message).slice(0, 200)]);
+  }
+  return new LlmError('http', message, status, 'http', [statusLine, detail]);
 }
 
 /** Временная ошибка, которую имеет смысл повторить: сеть, таймаут, 5xx, 429, обрыв генерации. */
@@ -132,12 +155,20 @@ async function send(
     throw new LlmError(
       'network',
       `LM Studio не отвечает (${baseUrl}): запустите сервер на вкладке Developer и проверьте адрес в настройках.`,
+      undefined,
+      'network',
+      [baseUrl],
     );
   }
   if (!response.ok) {
     const statusText = response.statusText ? ` ${response.statusText}` : '';
     const detail = await errorDetail(response);
-    throw serverError(`Сервер ответил ошибкой ${response.status}${statusText}${detail ? `: ${detail}` : ''}.`, response.status);
+    throw serverError(
+      `Сервер ответил ошибкой ${response.status}${statusText}${detail ? `: ${detail}` : ''}.`,
+      response.status,
+      `${response.status}${statusText}`,
+      detail,
+    );
   }
   return response;
 }
@@ -176,11 +207,11 @@ export async function listModels(baseUrl: string, options: RequestOptions = {}):
       body = await response.json();
     } catch (err) {
       if (sig.aborted) throw err;
-      throw new LlmError('bad-response', 'Сервер вернул неожиданный ответ: это не JSON. Проверьте, что адрес заканчивается на /v1.');
+      throw new LlmError('bad-response', 'Сервер вернул неожиданный ответ: это не JSON. Проверьте, что адрес заканчивается на /v1.', undefined, 'bad-json');
     }
     const models = parseModels(body);
     if (models === null) {
-      throw new LlmError('bad-response', 'Сервер вернул неожиданный ответ: это не OpenAI-совместимый API.');
+      throw new LlmError('bad-response', 'Сервер вернул неожиданный ответ: это не OpenAI-совместимый API.', undefined, 'bad-api');
     }
     const chatModels = models.filter((m) => isChatModel(m.id));
     if (chatModels.length === 0) {
@@ -248,10 +279,10 @@ export async function chatCompletion(
         json = await response.json();
       } catch (err) {
         if (sig.aborted) throw err;
-        throw new LlmError('bad-response', 'Сервер вернул неожиданный ответ на запрос перевода.');
+        throw new LlmError('bad-response', 'Сервер вернул неожиданный ответ на запрос перевода.', undefined, 'bad-chat-response');
       }
       const content = (json as { choices?: { message?: { content?: unknown } }[] }).choices?.[0]?.message?.content;
-      if (typeof content !== 'string') throw new LlmError('bad-response', 'В ответе сервера нет текста перевода.');
+      if (typeof content !== 'string') throw new LlmError('bad-response', 'В ответе сервера нет текста перевода.', undefined, 'no-content');
       onProgress?.(content);
       return content;
     }),
@@ -526,7 +557,7 @@ async function translateDelimited(items: readonly BatchItem[], ctx: TranslateCon
   }
 
   if (items.length === 1) {
-    if (!answer) throw new LlmError('bad-response', 'Модель вернула пустой перевод.');
+    if (!answer) throw new LlmError('bad-response', 'Модель вернула пустой перевод.', undefined, 'empty-translation');
     emit(items[0]!, answer);
     return;
   }
@@ -601,5 +632,8 @@ async function translateJson(
   });
   if (missing.length === 0) return;
   if (retryMissing) return translateJson(missing, ctx, emit, false);
-  throw new LlmError('bad-response', `Модель не вернула перевод для ${missing.length} из ${items.length} блоков.`);
+  throw new LlmError('bad-response', `Модель не вернула перевод для ${missing.length} из ${items.length} блоков.`, undefined, 'missing-blocks', [
+    missing.length,
+    items.length,
+  ]);
 }

@@ -104,3 +104,32 @@ test('настройки: все разделы', async ({ harness }) => {
   await expect(options.locator('#draft-bar')).toBeVisible();
   await shot(options, 'options-glossary', false);
 });
+
+test.describe('английский интерфейс', () => {
+  test.use({ uiLang: 'en' });
+
+  test('попап, настройки, панель — по-английски', async ({ harness }) => {
+    const { context, page, sw, tabId } = harness;
+    const extensionId = new URL((await sw()).url()).host;
+    const popup = await context.newPage();
+    await popup.setViewportSize({ width: 340, height: 600 });
+    await page.bringToFront();
+    await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+    await expect(popup.locator('#status-text')).toContainText('Connected');
+    await shot(popup, 'en-popup');
+
+    const options = await context.newPage();
+    await options.setViewportSize({ width: 1100, height: 720 });
+    await options.goto(`chrome-extension://${extensionId}/options.html`);
+    await expect(options.locator('#check-result')).toContainText('Connected');
+    for (const section of ['general', 'translation', 'keys']) {
+      await options.evaluate((h) => (location.hash = h), `#${section}`);
+      await shot(options, `en-options-${section}`, false);
+    }
+
+    const panel = await context.newPage();
+    await panel.setViewportSize({ width: 380, height: 700 });
+    await panel.goto(`chrome-extension://${extensionId}/sidepanel.html?tabId=${tabId}`);
+    await shot(panel, 'en-panel-assistant');
+  });
+});

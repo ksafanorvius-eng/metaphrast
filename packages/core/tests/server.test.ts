@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { LlmError, listModels } from '../src/llm-client';
+import { listModels } from '../src/llm-client';
 import { PROFILES } from '../src/profiles';
 import {
   OLLAMA_DEFAULT_CONTEXT,
@@ -7,7 +7,6 @@ import {
   contextLimitFor,
   guessServerKind,
   probeServer,
-  serverErrorText,
   serverRoot,
   withServerContext,
 } from '../src/server';
@@ -173,35 +172,3 @@ describe('acceptsRequests', () => {
   });
 });
 
-describe('serverErrorText', () => {
-  const ORIGIN = 'chrome-extension://abc';
-
-  it('LM Studio — текст ядра без изменений', () => {
-    const err = new LlmError('network', 'LM Studio не отвечает (…)');
-    expect(serverErrorText(err, 'lmstudio', 'http://localhost:1234/v1', ORIGIN)).toBe(err.message);
-  });
-
-  it('Ollama: не отвечает, переполнение контекста с подробностями, 403 с OLLAMA_ORIGINS', () => {
-    const url = 'http://localhost:11434/v1';
-    expect(serverErrorText(new LlmError('network', 'LM Studio не отвечает'), 'ollama', url, ORIGIN)).toMatch(/^Ollama не отвечает/);
-    const context = serverErrorText(
-      new LlmError('context', 'Текст не помещается… (Сервер ответил ошибкой 400: request (6705 tokens) exceeds the available context size (4096 tokens), try increasing it.)'),
-      'ollama',
-      url,
-      ORIGIN,
-    );
-    expect(context).toContain('num_ctx 16384');
-    expect(context).toContain('OLLAMA_CONTEXT_LENGTH');
-    expect(context).not.toContain('LM Studio');
-    const forbidden = serverErrorText(new LlmError('http', 'Сервер ответил ошибкой 403 Forbidden.', 403), 'ollama', url, ORIGIN);
-    expect(forbidden).toContain(`OLLAMA_ORIGINS=${ORIGIN}`);
-    expect(serverErrorText(new LlmError('no-models', 'Загрузите модель в LM Studio.'), 'ollama', url)).toContain('ollama pull');
-  });
-
-  it('llama.cpp и другие серверы — без упоминания LM Studio', () => {
-    const err = new LlmError('context', 'Текст не помещается в контекст модели: увеличьте Context Length при загрузке модели в LM Studio');
-    expect(serverErrorText(err, 'llamacpp', 'http://localhost:8080/v1')).toContain('-c при запуске llama-server');
-    expect(serverErrorText(err, 'other', 'http://host/v1')).not.toContain('LM Studio');
-    expect(serverErrorText(new LlmError('network', 'LM Studio не отвечает'), 'other', 'http://host/v1')).toMatch(/^Сервер не отвечает/);
-  });
-});

@@ -4,6 +4,7 @@
  * Хост карточки висит на <html>, вне <body>: наблюдатель изменений страницы его не видит.
  */
 import { CARD_BASE_CSS, adoptCardStyles, cardLogo } from './card-style';
+import { t } from '../shared/i18n';
 
 const CARD_CSS = `${CARD_BASE_CSS}
 .card {
@@ -66,7 +67,7 @@ export class SelectionCard {
     const card = document.createElement('div');
     card.className = 'card';
     card.setAttribute('role', 'dialog');
-    card.setAttribute('aria-label', 'Перевод выделенного');
+    card.setAttribute('aria-label', t('c_selection_card'));
     const head = document.createElement('div');
     head.className = 'head';
     const title = document.createElement('span');
@@ -75,7 +76,7 @@ export class SelectionCard {
     const close = document.createElement('button');
     close.className = 'close';
     close.type = 'button';
-    close.title = 'Закрыть';
+    close.title = t('common_close');
     close.textContent = '×';
     close.addEventListener('click', () => this.close());
     head.append(cardLogo(), title, close);

@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <title>Помощник — Metaphrast</title>
+  <title data-i18n="s_page_title">Помощник — Metaphrast</title>
   <link rel="stylesheet" href="ui.css">
   <style>
     html, body { height: 100%; }
@@ -75,64 +75,64 @@
   <header>
     <div class="bar">
       <span id="logo" class="logo" title="Metaphrast"></span>
-      <div class="seg" role="tablist" aria-label="Разделы панели">
-        <button id="tab-assistant" class="tab active" type="button" role="tab" aria-selected="true" aria-pressed="true">Помощник</button>
-        <button id="tab-words" class="tab" type="button" role="tab" aria-selected="false" aria-pressed="false">Мои слова <span id="words-count"></span></button>
+      <div class="seg" role="tablist" aria-label="Разделы панели" data-i18n-aria-label="s_sections">
+        <button id="tab-assistant" class="tab active" type="button" role="tab" aria-selected="true" aria-pressed="true" data-i18n="s_tab_assistant">Помощник</button>
+        <button id="tab-words" class="tab" type="button" role="tab" aria-selected="false" aria-pressed="false"><span data-i18n="s_tab_words">Мои слова</span> <span id="words-count"></span></button>
       </div>
     </div>
     <div class="page">
-      <div id="title">Помощник</div>
+      <div id="title" data-i18n="s_tab_assistant">Помощник</div>
       <div id="status"></div>
-      <div id="words-title" hidden>Слова, сохранённые в режиме изучения</div>
+      <div id="words-title" hidden data-i18n="s_words_title">Слова, сохранённые в режиме изучения</div>
     </div>
   </header>
 
   <div id="assistant-view" class="view">
     <div class="tools">
-      <button id="summary" class="chip" type="button">Пересказать страницу</button>
-      <button id="recap" class="chip" type="button" title="Кратко о прочитанном — до нижнего края экрана">Что тут произошло?</button>
+      <button id="summary" class="chip" type="button" data-i18n="s_summary">Пересказать страницу</button>
+      <button id="recap" class="chip" type="button" title="Кратко о прочитанном — до нижнего края экрана" data-i18n-title="s_recap_title" data-i18n="s_recap">Что тут произошло?</button>
     </div>
     <main id="history">
       <div id="empty">
-        Помощник отвечает по тексту открытой страницы:
+        <span data-i18n="s_empty_intro">Помощник отвечает по тексту открытой страницы:</span>
         <ul>
-          <li>«Пересказать страницу» — коротко о главном;</li>
-          <li>«Что тут произошло?» — о прочитанном до текущего места;</li>
-          <li>вопрос по тексту — в поле внизу;</li>
-          <li>выделите текст и выберите в контекстном меню «Объяснить» или «Кто это / что это?».</li>
+          <li data-i18n="s_empty_summary">«Пересказать страницу» — коротко о главном;</li>
+          <li data-i18n="s_empty_recap">«Что тут произошло?» — о прочитанном до текущего места;</li>
+          <li data-i18n="s_empty_question">вопрос по тексту — в поле внизу;</li>
+          <li data-i18n="s_empty_menu">выделите текст и выберите в контекстном меню «Объяснить» или «Кто это / что это?».</li>
         </ul>
-        Ответ — на языке перевода из настроек. Модель может ошибаться: важное проверяйте по тексту.
+        <span data-i18n="s_empty_note">Ответ — на языке перевода из настроек. Модель может ошибаться: важное проверяйте по тексту.</span>
       </div>
     </main>
     <div class="composer">
       <form id="ask-form">
-        <textarea id="question" class="field" rows="2" placeholder="Вопрос по тексту… (Enter — спросить, Shift+Enter — новая строка)"></textarea>
-        <button id="ask" class="btn primary" type="submit" title="Спросить" aria-label="Спросить"></button>
+        <textarea id="question" class="field" rows="2" placeholder="Вопрос по тексту… (Enter — спросить, Shift+Enter — новая строка)" data-i18n-placeholder="s_question_placeholder"></textarea>
+        <button id="ask" class="btn primary" type="submit" title="Спросить" aria-label="Спросить" data-i18n-title="s_ask" data-i18n-aria-label="s_ask"></button>
       </form>
       <div class="row">
-        <div id="length" class="seg" role="group" aria-label="Длина ответа">
-          <button type="button" data-value="short" aria-pressed="true">Коротко</button>
-          <button type="button" data-value="detailed" aria-pressed="false">Подробно</button>
+        <div id="length" class="seg" role="group" aria-label="Длина ответа" data-i18n-aria-label="s_length">
+          <button type="button" data-value="short" aria-pressed="true" data-i18n="s_short">Коротко</button>
+          <button type="button" data-value="detailed" aria-pressed="false" data-i18n="s_detailed">Подробно</button>
         </div>
         <span class="spacer"></span>
-        <button id="stop" class="btn danger small" type="button" hidden>Стоп</button>
-        <button id="clear" class="btn quiet small" type="button">Очистить</button>
+        <button id="stop" class="btn danger small" type="button" hidden data-i18n="p_stop">Стоп</button>
+        <button id="clear" class="btn quiet small" type="button" data-i18n="s_clear">Очистить</button>
       </div>
     </div>
   </div>
 
   <div id="words-view" class="view" hidden>
     <div class="tools">
-      <button id="learn-toggle" class="btn small" type="button" title="Клик по слову на странице — разбор (Alt+L)">Режим изучения</button>
-      <button id="ruby-toggle" class="btn small" type="button" title="Чтения над иероглифами: фуригана (японский), пиньинь (китайский)">Чтения</button>
-      <input id="words-search" class="field" type="search" placeholder="Поиск" aria-label="Поиск слова">
-      <select id="words-lang" class="field" aria-label="Язык"><option value="">Все языки</option></select>
+      <button id="learn-toggle" class="btn small" type="button" title="Клик по слову на странице — разбор (Alt+L)" data-i18n-title="s_learn_title" data-i18n="s_learn_mode">Режим изучения</button>
+      <button id="ruby-toggle" class="btn small" type="button" title="Чтения над иероглифами: фуригана (японский), пиньинь (китайский)" data-i18n-title="s_ruby_title" data-i18n="s_ruby">Чтения</button>
+      <input id="words-search" class="field" type="search" placeholder="Поиск" aria-label="Поиск слова" data-i18n-placeholder="s_search" data-i18n-aria-label="s_search_label">
+      <select id="words-lang" class="field" aria-label="Язык" data-i18n-aria-label="s_language"><option value="" data-i18n="s_all_languages">Все языки</option></select>
     </div>
     <main id="words-list"></main>
     <div class="footer">
       <span id="words-summary"></span>
-      <button id="export-new" class="btn quiet small" type="button" title="Слова, добавленные или дополненные после прошлого экспорта">Только новые</button>
-      <button id="export-all" class="btn primary small" type="button">Экспорт в Anki</button>
+      <button id="export-new" class="btn quiet small" type="button" title="Слова, добавленные или дополненные после прошлого экспорта" data-i18n-title="s_export_new_title" data-i18n="s_export_new">Только новые</button>
+      <button id="export-all" class="btn primary small" type="button" data-i18n="s_export_all">Экспорт в Anki</button>
     </div>
   </div>
   <script type="module" src="sidepanel.js"></script>

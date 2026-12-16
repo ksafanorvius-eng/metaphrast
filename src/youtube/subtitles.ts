@@ -28,6 +28,7 @@ import type { SubtitleState, SubtitleStatus } from '../shared/types';
 import { SubtitleOverlay } from './overlay';
 import { findPlayer, findVideo, hideNativeCaptions, pageVideoId, playbackStarted, requestCaptions } from './player';
 import { CONTENT_SOURCE, hookTracks, isHookMessage, isHookReady, type HookMessage } from './protocol';
+import { t } from '../shared/i18n';
 
 export interface SubtitleDeps {
   /** Отправить пачку предложений; ответы придут в onPart / onBatchClosed. Возвращает id пачки. */
@@ -139,7 +140,7 @@ export class YoutubeSubtitles {
     this.overlay?.setScale((options.scale ?? 100) / 100);
     const player = findPlayer(this.win.document);
     if (!player) {
-      this.fail('На странице нет плеера YouTube.');
+      this.fail(t('v_no_player'));
       return;
     }
     const pageId = pageVideoId(this.win.location.href);
@@ -161,7 +162,7 @@ export class YoutubeSubtitles {
       try {
         await this.deps.injectHook();
       } catch (err) {
-        this.fail(`Не удалось подключиться к плееру: ${String(err)}`);
+        this.fail(t('v_connect_failed', String(err)));
         return;
       }
     }
@@ -170,7 +171,7 @@ export class YoutubeSubtitles {
     // Кнопки CC нет до первого запуска только у встроенного плеера (фрейм); на youtube.com она есть сразу.
     const embedded = this.win !== this.win.top;
     if (embedded && !playbackStarted(player)) this.waitForPlayback(player);
-    else this.fail('У этого видео нет субтитров.');
+    else this.fail(t('v_no_subtitles'));
   }
 
   /**
@@ -212,7 +213,7 @@ export class YoutubeSubtitles {
   setScale(percent: number, badge = false): void {
     if (this.options) this.options = { ...this.options, scale: percent };
     this.overlay?.setScale(percent / 100);
-    if (badge) this.overlay?.flashBadge(`Размер субтитров: ${percent} %`);
+    if (badge) this.overlay?.flashBadge(t('v_size', percent));
   }
 
   /** Масштаб текста сейчас, %. */
@@ -248,7 +249,7 @@ export class YoutubeSubtitles {
     if (!range) return;
     range.closed = true;
     const missing = this.track!.translations.slice(range.first, range.last + 1).some((t) => t === null);
-    if (error || missing) this.fail(`Часть субтитров не переведена: ${error ?? 'модель не вернула перевод'}`);
+    if (error || missing) this.fail(t('v_partly', error ?? t('v_model_no_translation')));
   }
 
   destroy(): void {
@@ -303,18 +304,18 @@ export class YoutubeSubtitles {
     }
     const cues = parseJson3(body);
     if (cues.length === 0 && guessed) {
-      this.fail('Плеер показывает перевод YouTube, а исходные субтитры видео не нашлись. Выберите в плеере субтитры на языке видео.');
+      this.fail(t('v_auto_translated'));
       return;
     }
     if (cues.length === 0) {
-      this.fail(body.trim() ? 'Не удалось разобрать субтитры.' : 'YouTube не отдал субтитры (пустой ответ).');
+      this.fail(body.trim() ? t('v_parse_failed') : t('v_empty'));
       return;
     }
     const sample = cues.slice(0, 60).map((c) => c.text).join(' ');
     const lang = normalizeLangCode(info.lang) !== 'und' ? normalizeLangCode(info.lang) : await this.deps.detectLanguage(sample);
     if (lang === options.targetLang || isAlreadyInLanguage(sample, options.targetLang)) {
       this.resetTrack();
-      this.fail('Субтитры уже на языке перевода.');
+      this.fail(t('v_already_target'));
       return;
     }
 
@@ -395,7 +396,7 @@ export class YoutubeSubtitles {
     this.trackTimer = setTimeout(() => {
       this.trackTimer = null;
       if (this.active && this.stateValue === 'waiting') {
-        this.fail('Плеер не загрузил субтитры. Включите субтитры (CC) в плеере или обновите страницу.');
+        this.fail(t('v_not_loaded'));
       }
     }, TRACK_TIMEOUT_MS);
   }

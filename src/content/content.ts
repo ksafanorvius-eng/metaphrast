@@ -74,8 +74,11 @@ import {
 } from '../shared/settings';
 import type { TranslationProgress } from '../shared/types';
 import { WorkTimer } from './work-timer';
+import { initI18n, languageLabel, t } from '../shared/i18n';
 
 const LOG = '[Metaphrast]';
+// Язык подсказок на странице — из настроек (по умолчанию — язык браузера).
+void initI18n();
 const LANG_SAMPLE_CHARS = 2000;
 /** Сколько раз переводить заново блок, который сайт снова и снова перерисовывает. */
 const MAX_RETRANSLATIONS = 5;
@@ -222,7 +225,7 @@ function main(): void {
   const ruby = new RubyMode({
     request: async (lang, locale, texts) => {
       const reply = await askWorker<RubyResultMessage>((requestId) => ({ type: 'ruby-request', requestId, lang, locale, texts }));
-      if (!reply.spans) throw new Error(reply.error ?? 'Чтения не получены.');
+      if (!reply.spans) throw new Error(reply.error ?? t('c_no_readings'));
       return reply.spans;
     },
     quiet: (fn) => dom.quiet(fn),
@@ -273,7 +276,7 @@ function main(): void {
       const requestId = ++requestCounter;
       const timer = setTimeout(() => {
         pendingReplies.delete(requestId);
-        reject(new Error('Расширение не ответило.'));
+        reject(new Error(t('c_no_reply')));
       }, SETUP_TIMEOUT_MS);
       pendingReplies.set(requestId, (message) => {
         clearTimeout(timer);
@@ -614,7 +617,7 @@ function main(): void {
       }
     } catch (err) {
       console.warn(LOG, 'Не удалось переподключиться:', err);
-      failAll('Расширение перезагружено или отключено. Обновите страницу.');
+      failAll(t('c_reloaded_or_disabled'));
     }
   }
 
@@ -630,16 +633,16 @@ function main(): void {
     const waiters = setupWaiters;
     setupWaiters = [];
     for (const resolve of waiters) {
-      resolve({ type: 'setup', targetLang: '', maxBatchTokens: 0, useContext: false, error: 'Соединение с расширением прервано, попробуйте ещё раз.' });
+      resolve({ type: 'setup', targetLang: '', maxBatchTokens: 0, useContext: false, error: t('c_connection_lost_retry') });
     }
     if (batches.size === 0) return;
     if (!chrome.runtime?.id) {
-      failAll('Расширение перезагружено. Обновите страницу.');
+      failAll(t('c_reloaded'));
       return;
     }
     if (++reconnects > MAX_RECONNECTS) {
       reconnects = 0;
-      failAll('Соединение с расширением всё время обрывается. Нажмите «Перевести» ещё раз.');
+      failAll(t('c_connection_unstable'));
       return;
     }
     console.info(LOG, `Соединение с service worker прервано, переподключаюсь (попытка ${reconnects}).`);
@@ -714,7 +717,7 @@ function main(): void {
     youtube?.stop();
     if (selectionJob) {
       selectionJob.batchIds.clear();
-      selectionJob.error = 'Перевод остановлен.';
+      selectionJob.error = t('c_selection_stopped');
       renderSelection(selectionJob);
     }
     if (port) post({ type: 'cancel' });
@@ -727,7 +730,7 @@ function main(): void {
     const done = job.translations.filter((t) => t !== null).length;
     if (done === 0) {
       if (job.error) card.setError(job.error);
-      else card.setWaiting('Перевожу…');
+      else card.setWaiting(t('c_translating'));
       return;
     }
     let text = job.translations.map((t) => t ?? '…').join('\n\n');
@@ -749,7 +752,7 @@ function main(): void {
     if (!job || job.seq !== state.selection) return;
     job.batchIds.delete(batchId);
     const missing = state.items.some((item) => !state.received.has(item.id));
-    if (error || missing) job.error = error ?? 'Модель не вернула перевод.';
+    if (error || missing) job.error = error ?? t('c_no_translation');
     renderSelection(job);
   }
 
@@ -768,10 +771,10 @@ function main(): void {
       .map((p) => p.replace(/\s+/g, ' ').trim())
       .filter((p) => p !== '');
     if (paragraphs.length === 0) {
-      card.setError('Выделите текст на странице.');
+      card.setError(t('c_select_text'));
       return;
     }
-    card.setWaiting('Перевожу…');
+    card.setWaiting(t('c_translating'));
 
     const job: SelectionJob = {
       seq: ++selectionSeq,
@@ -859,7 +862,7 @@ function main(): void {
   /** Целевой язык, размер пачки и контекст знает только service worker (предел пачки зависит от модели). */
   function requestSetup(): Promise<SetupMessage> {
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('Расширение не ответило.')), SETUP_TIMEOUT_MS);
+      const timer = setTimeout(() => reject(new Error(t('c_no_reply'))), SETUP_TIMEOUT_MS);
       setupWaiters.push((message) => {
         clearTimeout(timer);
         resolve(message);
@@ -890,7 +893,7 @@ function main(): void {
     try {
       setup = await requestSetup();
     } catch (err) {
-      toast.show(anchorOf(target), `Перевод недоступен: ${String(err)}`, { error: true, hideAfterMs: 4000 });
+      toast.show(anchorOf(target), t('c_unavailable', String(err)), { error: true, hideAfterMs: 4000 });
       return;
     }
     if (setup.error) {
@@ -956,21 +959,21 @@ function main(): void {
       // Повторное нажатие во время перевода — отмена (ответ модели будет проигнорирован).
       const anchor = inputJob.field.el;
       inputJob = null;
-      toast.show(anchor, 'Перевод отменён', { hideAfterMs: 2000 });
+      toast.show(anchor, t('c_cancelled'), { hideAfterMs: 2000 });
       return;
     }
     const active = deepActiveElement(document);
     const field = editableField(active);
     if (!field) {
-      toast.show(active, 'Поставьте курсор в поле ввода', { error: true, hideAfterMs: 2500 });
+      toast.show(active, t('c_put_cursor'), { error: true, hideAfterMs: 2500 });
       return;
     }
     const read = readField(field);
     const lines = splitLines(read.text);
     const work = lines.flatMap((line, i) => (hasLetters(line) ? [i] : []));
-    const langName = (getLanguage(newTargetLang)?.ruName ?? newTargetLang).toLowerCase();
+    const langName = getLanguage(newTargetLang) ? languageLabel(newTargetLang) : newTargetLang;
     if (work.length === 0) {
-      toast.show(field.el, 'В поле нет текста для перевода', { hideAfterMs: 2500 });
+      toast.show(field.el, t('c_empty_field'), { hideAfterMs: 2500 });
       return;
     }
     const job: InputJob = {
@@ -985,12 +988,12 @@ function main(): void {
       error: null,
     };
     inputJob = job;
-    toast.show(field.el, `Перевожу на ${langName}…`);
+    toast.show(field.el, t('c_translating_to', langName));
     const lang = await detectTextLanguage(read.text);
     if (inputJob !== job) return;
     if (alreadyIn(read.text, lang, newTargetLang)) {
       inputJob = null;
-      toast.show(field.el, `Текст уже на этом языке: ${langName}`, { hideAfterMs: 2500 });
+      toast.show(field.el, t('c_already_in', langName), { hideAfterMs: 2500 });
       return;
     }
     const items = work.flatMap((i) => {
@@ -1036,14 +1039,14 @@ function main(): void {
     const job = inputJob;
     if (!job || job.seq !== state.input) return;
     job.batchIds.delete(batchId);
-    if (error || state.items.some((item) => !state.received.has(item.id))) job.error = error ?? 'Модель не вернула перевод.';
+    if (error || state.items.some((item) => !state.received.has(item.id))) job.error = error ?? t('c_no_translation');
     if (job.batchIds.size === 0) finishInput(job);
   }
 
   function finishInput(job: InputJob): void {
     inputJob = null;
     if (job.error) {
-      toast.show(job.field.el, `Не удалось перевести: ${job.error}`, { error: true, hideAfterMs: 5000 });
+      toast.show(job.field.el, t('c_failed', job.error), { error: true, hideAfterMs: 5000 });
       return;
     }
     const text = joinLines(job.lines, job.translated);
@@ -1122,6 +1125,7 @@ function main(): void {
   // Режим отображения меняется в popup — применяем сразу, без повторного перевода.
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'sync') return;
+    if ('uiLanguage' in changes) void initI18n();
     const mode = changes['displayMode']?.newValue;
     if (isDisplayMode(mode)) dom.quiet(() => renderer.setMode(mode));
     if ('hoverEnabled' in changes || 'hoverKey' in changes || 'targetLang' in changes) void applyHoverSettings();
@@ -1172,7 +1176,7 @@ function main(): void {
           (err: unknown) => {
             console.error(LOG, err);
             inputJob = null;
-            toast.show(deepActiveElement(document), `Ошибка: ${String(err)}`, { error: true, hideAfterMs: 4000 });
+            toast.show(deepActiveElement(document), t('c_error', String(err)), { error: true, hideAfterMs: 4000 });
             sendResponse(progress());
           },
         );

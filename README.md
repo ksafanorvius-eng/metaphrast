@@ -10,7 +10,8 @@ It is tuned for [Hy-MT3-7B](https://github.com/Tencent-Hunyuan/Hy-MT3), Tencent'
 that fits on a consumer GPU, and also works with general chat models. The extension offers 34 languages,
 including Kazakh.
 
-> The interface is in Russian for now; English is coming (see [roadmap](docs/ROADMAP.md), step 11).
+The interface is in English and Russian: it follows the browser language and can be switched in the settings
+(**General → Interface language**).
 
 ## Features
 

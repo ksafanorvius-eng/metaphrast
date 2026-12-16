@@ -11,6 +11,7 @@ import type { ContentToWorker, LearnMoreResultMessage, LearnUpdateMessage, Learn
 import { saveWord } from '../shared/vocab-storage';
 import { WordCard } from './word-card';
 import { adoptCardStyles } from './card-style';
+import { t } from '../shared/i18n';
 
 /** Плашка «Изучение: клик по слову» в углу окна — цвета акцента Metaphrast. */
 const BADGE_CSS = `
@@ -251,7 +252,7 @@ export class LearnMode {
       current.timer = null;
       if (message.error) return this.card.showMessage(message.error, true);
       if (!message.word) {
-        this.card.showMessage('Здесь нет слова.');
+        this.card.showMessage(t('l_no_word'));
         this.unhighlight();
         return;
       }
@@ -292,7 +293,7 @@ export class LearnMode {
 
   /** Соединение с service worker прервалось: ответа по слову уже не будет. */
   onDisconnect(): void {
-    if (this.current && !this.current.word) this.card.showMessage('Соединение с расширением прервано, кликните ещё раз.', true);
+    if (this.current && !this.current.word) this.card.showMessage(t('l_connection_lost'), true);
   }
 
   private readonly onClick = (e: MouseEvent): void => {
@@ -340,19 +341,19 @@ export class LearnMode {
     };
     this.current = current;
     // В jsdom у Range нет getBoundingClientRect.
-    this.card.open(typeof near?.getBoundingClientRect === 'function' ? near.getBoundingClientRect() : null, 'Metaphrast · разбор слова');
+    this.card.open(typeof near?.getBoundingClientRect === 'function' ? near.getBoundingClientRect() : null, t('l_card_title'));
     this.highlight(near);
     const declared = paragraph.lang ? normalizeLangCode(paragraph.lang) : this.host.pageLang();
     const lang = scriptLang(paragraph.text, declared) ?? (paragraph.lang ? declared : await this.host.language(paragraph.text));
     if (this.current !== current) return;
     current.lang = lang;
     current.timer = setTimeout(() => {
-      if (this.current === current && !current.word) this.card.showMessage('Расширение не ответило. Кликните ещё раз.', true);
+      if (this.current === current && !current.word) this.card.showMessage(t('l_no_reply'), true);
     }, LOOKUP_TIMEOUT_MS);
     try {
       this.host.post({ type: 'learn-lookup', requestId, text: paragraph.text, offset: paragraph.offset, lang });
     } catch (err) {
-      this.card.showMessage(`Расширение недоступно: ${String(err)}. Обновите страницу.`, true);
+      this.card.showMessage(t('l_unavailable', String(err)), true);
     }
   }
 
@@ -391,9 +392,9 @@ export class LearnMode {
     if (!entry) return;
     try {
       const isNew = await saveWord(entry);
-      this.card.setSaved(isNew ? 'Сохранено ✓' : 'Пример добавлен ✓');
+      this.card.setSaved(isNew ? t('l_saved') : t('l_example_added'));
     } catch (err) {
-      this.card.setError(`Не удалось сохранить: ${String(err)}`);
+      this.card.setError(t('l_save_failed', String(err)));
     }
   }
 
@@ -451,10 +452,10 @@ export class LearnMode {
     const box = document.createElement('div');
     box.className = 'badge';
     const label = document.createElement('span');
-    label.textContent = 'Изучение: клик по слову';
+    label.textContent = t('l_badge');
     const off = document.createElement('button');
     off.type = 'button';
-    off.title = 'Выключить режим изучения (Alt+L)';
+    off.title = t('l_badge_off');
     off.className = 'off';
     off.textContent = '×';
     off.addEventListener('click', () => {

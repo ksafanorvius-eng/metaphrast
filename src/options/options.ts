@@ -3,7 +3,6 @@ import {
   BACKGROUND_MAX_TOKENS,
   MIN_BATCH_TOKENS,
   PROFILES,
-  STYLES,
   STYLE_IDS,
   batchTokensLimit,
   cleanGlossary,
@@ -13,7 +12,6 @@ import {
   presetGlossary,
   isStyleId,
   resolveProfile,
-  serverName,
   type GlossaryEntry,
 } from '@metaphrast/core';
 import {
@@ -26,6 +24,8 @@ import {
   saveSiteGlossary,
 } from '../shared/glossary-storage';
 import { icon, logoMark, type IconName } from '../shared/icons';
+import { serverLabel } from '../shared/error-text';
+import { applyI18n, initI18n, isUiLanguageSetting, languageLabel, profileLabel, styleLabel, t, uiLanguage } from '../shared/i18n';
 import { sendToBackground } from '../shared/messages';
 import {
   CARD_SCALE,
@@ -47,6 +47,10 @@ import {
 import type { ConnectionStatus } from '../shared/types';
 import { YOUTUBE_ORIGINS } from '../shared/registrations';
 import { matchLanguages, parseSites, sectionFromHash, type SectionId } from './options-logic';
+
+// Язык интерфейса — до любого текста на странице.
+await initI18n();
+applyI18n();
 
 /*
  * Настройки (ROADMAP шаг 10, часть В): разделы слева, каждое изменение сохраняется сразу.
@@ -145,7 +149,7 @@ for (const help of document.querySelectorAll<HTMLButtonElement>('button.help')) 
   const target = document.getElementById(help.getAttribute('aria-controls') ?? '');
   if (!target) continue;
   help.setAttribute('aria-expanded', 'false');
-  help.setAttribute('aria-label', 'Подробнее');
+  help.setAttribute('aria-label', t('o_more_details'));
   help.addEventListener('click', () => {
     target.hidden = !target.hidden;
     help.setAttribute('aria-expanded', String(!target.hidden));
@@ -171,10 +175,10 @@ function showResult(ok: boolean | null, text: string): void {
 
 function renderStatus(status: ConnectionStatus): void {
   if (status.connected) {
-    const server = status.server && status.server !== 'other' ? ` (${serverName(status.server)})` : '';
-    showResult(true, `Соединение есть${server}. Моделей: ${status.models.length}.`);
+    const server = status.server && status.server !== 'other' ? ` (${serverLabel(status.server)})` : '';
+    showResult(true, t('o_connected', server, status.models.length));
   } else {
-    showResult(false, status.error ?? 'Нет соединения.');
+    showResult(false, status.error ?? t('o_no_connection'));
   }
   modelField.hidden = !status.connected;
   modelSelect.replaceChildren(...status.models.map((m) => option(m.id, m.id)));
@@ -185,13 +189,13 @@ function renderStatus(status: ConnectionStatus): void {
 
 async function check(): Promise<void> {
   checkButton.disabled = true;
-  showResult(null, 'Проверка…');
+  showResult(null, t('o_checking'));
   try {
     const response = await sendToBackground({ type: 'check-server', serverUrl: urlInput.value });
     if (!response) throw new Error('Service worker не ответил');
     renderStatus(response.status);
   } catch (err) {
-    showResult(false, `Ошибка расширения: ${String(err)}`);
+    showResult(false, t('common_extension_error', String(err)));
   } finally {
     checkButton.disabled = false;
   }
@@ -201,7 +205,7 @@ async function check(): Promise<void> {
 async function commitServerUrl(): Promise<boolean> {
   const serverUrl = normalizeServerUrl(urlInput.value);
   if (serverUrl === null) {
-    showResult(false, 'Некорректный адрес сервера. Пример: http://localhost:1234/v1');
+    showResult(false, t('o_bad_url'));
     return false;
   }
   urlInput.value = serverUrl;
@@ -234,11 +238,18 @@ modelSelect.addEventListener('change', () => {
 });
 langSelect.addEventListener('change', () => void persist({ targetLang: langSelect.value }));
 
+// Язык интерфейса: страница перезагружается, чтобы все тексты были на новом языке.
+const uiLanguageSelect = $<HTMLSelectElement>('ui-language');
+uiLanguageSelect.addEventListener('change', () => {
+  if (!isUiLanguageSetting(uiLanguageSelect.value)) return;
+  void persist({ uiLanguage: uiLanguageSelect.value }).then(() => location.reload());
+});
+
 /** Показывает в пункте «Авто», какой профиль выберется для текущей модели. */
 function updateAutoProfileLabel(): void {
   const auto = profileSelect.options[0];
   if (!auto) return;
-  auto.textContent = modelSelect.value ? `Авто (${resolveProfile(modelSelect.value).title})` : 'Авто';
+  auto.textContent = modelSelect.value ? t('o_profile_auto_for', profileLabel(resolveProfile(modelSelect.value))) : t('o_profile_auto');
   updateBatchHint();
 }
 
@@ -254,7 +265,7 @@ styleGroup.replaceChildren(
     const b = document.createElement('button');
     b.type = 'button';
     b.dataset['value'] = id;
-    b.textContent = STYLES[id].title;
+    b.textContent = styleLabel(id);
     return b;
   }),
 );
@@ -315,12 +326,8 @@ function updateBatchHint(): void {
   const profile = currentProfile();
   const limit = batchTokensLimit(profile, currentConcurrency(), contextReserve());
   batchInput.max = String(limit);
-  batchInput.placeholder = `из профиля: ${Math.min(profile.maxBatchTokens, limit)}`;
-  batchHint.textContent =
-    `Пусто — из профиля «${profile.title}» (${profile.maxBatchTokens}). ` +
-    `Сейчас допустимо ${MIN_BATCH_TOKENS}–${limit}: перевод пачки должен уместиться в ответ модели, ` +
-    'а при параллельных запросах контекст модели делится между ними, поэтому предел меньше. ' +
-    'На скорость размер пачки почти не влияет.';
+  batchInput.placeholder = t('o_batch_placeholder', Math.min(profile.maxBatchTokens, limit));
+  batchHint.textContent = t('o_batch_hint', profileLabel(profile), profile.maxBatchTokens, MIN_BATCH_TOKENS, limit);
 }
 
 /** Значение поля «Размер пачки»: 0 — из профиля; иначе в допустимых пределах. */
@@ -350,16 +357,16 @@ batchInput.addEventListener('change', () => void persist(batchPatch()));
 cacheEnabled.addEventListener('change', () => void persist({ cacheEnabled: cacheEnabled.checked }));
 
 function formatBytes(bytes: number): string {
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} КБ`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} МБ`;
+  if (bytes < 1024 * 1024) return t('o_kb', String(Math.round(bytes / 1024)));
+  return t('o_mb', (bytes / 1024 / 1024).toFixed(1));
 }
 
 async function refreshCacheInfo(type: 'cache-info' | 'cache-clear' = 'cache-info'): Promise<void> {
   try {
     const info = await sendToBackground({ type });
-    cacheInfoText.textContent = info.error ?? `Занято ${formatBytes(info.bytes)}, переводов: ${info.entries}`;
+    cacheInfoText.textContent = info.error ?? t('o_cache_info', formatBytes(info.bytes), info.entries);
   } catch (err) {
-    cacheInfoText.textContent = `Ошибка расширения: ${String(err)}`;
+    cacheInfoText.textContent = t('common_extension_error', String(err));
   }
 }
 
@@ -379,7 +386,6 @@ const langMatches = $('auto-lang-matches');
 const autoWarning = $('auto-warning');
 let autoLangs: string[] = [];
 
-const ruName = (code: string): string => LANGUAGES.find((l) => l.code === code)?.ruName ?? code;
 
 function chipButton(text: string, iconName: IconName | null, label: string): HTMLButtonElement {
   const b = document.createElement('button');
@@ -394,7 +400,7 @@ function chipButton(text: string, iconName: IconName | null, label: string): HTM
 function renderAutoLangs(): void {
   autoLangsBox.replaceChildren(
     ...autoLangs.map((code) => {
-      const chip = chipButton(ruName(code), 'x', `Убрать: ${ruName(code)}`);
+      const chip = chipButton(languageLabel(code), 'x', t('o_remove_lang', languageLabel(code)));
       chip.classList.add('picked');
       chip.dataset['code'] = code;
       return chip;
@@ -405,7 +411,7 @@ function renderAutoLangs(): void {
 function renderMatches(): void {
   langMatches.replaceChildren(
     ...matchLanguages(langSearch.value, autoLangs).map((lang) => {
-      const chip = chipButton(lang.ruName, null, `Добавить: ${lang.ruName}`);
+      const chip = chipButton(languageLabel(lang), null, t('o_add_lang', languageLabel(lang)));
       chip.dataset['code'] = lang.code;
       return chip;
     }),
@@ -421,9 +427,9 @@ function autoNeedsAccess(): boolean {
 async function afterAutoChange(permission: Promise<boolean>): Promise<void> {
   const invalid = [...parseSites(autoSitesInput.value).invalid, ...parseSites(neverSitesInput.value).invalid];
   const warnings: string[] = [];
-  if (invalid.length > 0) warnings.push(`Не похоже на домен, пропущено: ${invalid.join(', ')}.`);
+  if (invalid.length > 0) warnings.push(t('o_invalid_domains', invalid.join(', ')));
   if (autoNeedsAccess() && !(await permission)) {
-    warnings.push('Доступ к сайтам не разрешён — автоперевод будет работать только на localhost.');
+    warnings.push(t('o_no_site_access'));
   }
   autoWarning.hidden = warnings.length === 0;
   autoWarning.textContent = warnings.join(' ');
@@ -498,14 +504,14 @@ function addGlossaryRow(entry: GlossaryEntry = { source: '', target: '' }, focus
   row.className = fresh ? 'g-row g-new' : 'g-row';
   const badge = document.createElement('span');
   badge.className = 'badge';
-  badge.textContent = fresh ? 'новое' : '';
+  badge.textContent = fresh ? t('o_term_new') : '';
   const source = document.createElement('input');
   source.type = 'text';
   source.className = 'field';
-  source.placeholder = 'Термин';
+  source.placeholder = t('o_term');
   source.value = entry.source;
   source.dataset['role'] = 'source';
-  source.setAttribute('aria-label', 'Термин');
+  source.setAttribute('aria-label', t('o_term'));
   const arrow = icon('arrow');
   arrow.classList.add('arrow');
   arrow.setAttribute('width', '16');
@@ -513,15 +519,15 @@ function addGlossaryRow(entry: GlossaryEntry = { source: '', target: '' }, focus
   const target = document.createElement('input');
   target.type = 'text';
   target.className = 'field';
-  target.placeholder = 'Перевод';
+  target.placeholder = t('o_term_translation');
   target.value = entry.target;
   target.dataset['role'] = 'target';
-  target.setAttribute('aria-label', 'Перевод');
+  target.setAttribute('aria-label', t('o_term_translation'));
   const remove = document.createElement('button');
   remove.type = 'button';
   remove.className = 'icon-btn';
-  remove.title = 'Удалить';
-  remove.setAttribute('aria-label', 'Удалить');
+  remove.title = t('o_delete');
+  remove.setAttribute('aria-label', t('o_delete'));
   remove.append(icon('x'));
   remove.addEventListener('click', () => {
     const wasFresh = row.classList.contains('g-new');
@@ -559,13 +565,13 @@ function renderGlossary(entries: readonly GlossaryEntry[]): void {
 }
 
 function updateGlossaryInfo(note = ''): void {
-  glossaryInfo.textContent = `Терминов: ${readGlossary().length}${note ? ` · ${note}` : ''}`;
+  glossaryInfo.textContent = `${t('o_terms_count', readGlossary().length)}${note ? ` · ${note}` : ''}`;
 }
 
 function updateDraftBar(): void {
   const count = freshRows().length;
   draftBar.hidden = count === 0;
-  draftMsg.textContent = `Найдено на странице: ${count}. Проверьте переводы, поправьте и сохраните.`;
+  draftMsg.textContent = t('o_draft_found', count);
 }
 
 async function saveCurrentGlossary(note = ''): Promise<void> {
@@ -581,8 +587,8 @@ async function fillGlossarySelect(extra: string | null = null): Promise<void> {
   if (extra) sites.add(extra);
   if (glossaryKey) sites.add(glossaryKey);
   glossarySelect.replaceChildren(
-    option('', 'Общий — для всех сайтов'),
-    ...[...sites].sort().map((site) => option(site, `Сайт: ${site}`)),
+    option('', t('o_glossary_common')),
+    ...[...sites].sort().map((site) => option(site, t('o_glossary_site', site))),
   );
   glossarySelect.value = glossaryKey;
 }
@@ -595,9 +601,8 @@ async function showGlossary(key: string): Promise<void> {
   renderGlossary(entries);
   glossaryClear.hidden = key === '' || entries.length === 0;
   glossaryScope.textContent = key
-    ? `Действует только на страницах ${key}, вместе с общим глоссарием; при совпадении термина побеждает этот. ` +
-      'Имена и термины можно найти на странице кнопкой «Найти имена и термины» в окне расширения.'
-    : 'Термины переводятся так, как указано здесь. В запрос к модели попадают только термины, которые есть в переводимом тексте.';
+    ? t('o_glossary_scope_site', key)
+    : t('o_glossary_scope_common');
   // Найденное на странице показывается, пока его не приняли или не отклонили.
   if (key) {
     const known = new Set(entries.map((e) => e.source.toLowerCase()));
@@ -637,7 +642,7 @@ async function importGlossary(file: File): Promise<void> {
   const fresh = readRows(freshRows());
   renderGlossary(cleanGlossary([...readGlossary(), ...imported]));
   for (const entry of fresh) addGlossaryRow(entry, false, true);
-  await saveCurrentGlossary(`импортировано ${imported.length}`);
+  await saveCurrentGlossary(t('o_imported', imported.length));
 }
 
 function exportGlossary(): void {
@@ -659,7 +664,7 @@ $('glossary-export').addEventListener('click', exportGlossary);
 glossaryFile.addEventListener('change', () => {
   const file = glossaryFile.files?.[0];
   glossaryFile.value = '';
-  if (file) importGlossary(file).catch((err: unknown) => updateGlossaryInfo(`ошибка импорта: ${String(err)}`));
+  if (file) importGlossary(file).catch((err: unknown) => updateGlossaryInfo(t('o_import_error', String(err))));
 });
 glossaryRows.addEventListener('input', (e) => {
   // Правка найденного термина — ещё не согласие с ним: сохраняется по «Сохранить найденные».
@@ -670,23 +675,23 @@ glossaryRows.addEventListener('input', (e) => {
 glossarySelect.addEventListener('change', () => void showGlossary(glossarySelect.value));
 
 // Удаление глоссария сайта — необратимо, поэтому в два нажатия.
-const CLEAR_TEXT = 'Удалить все термины сайта';
+const clearText = (): string => t('o_glossary_clear');
 let clearArmed: ReturnType<typeof setTimeout> | undefined;
 function resetClearButton(): void {
   clearTimeout(clearArmed);
   clearArmed = undefined;
-  glossaryClear.textContent = CLEAR_TEXT;
+  glossaryClear.textContent = clearText();
 }
 glossaryClear.addEventListener('click', () => {
   if (clearArmed === undefined) {
-    glossaryClear.textContent = `Точно удалить ${readGlossary().length}?`;
+    glossaryClear.textContent = t('o_clear_confirm', readGlossary().length);
     clearArmed = setTimeout(resetClearButton, 4000);
     return;
   }
   resetClearButton();
   for (const row of glossaryRows.querySelectorAll('.g-row:not(.g-new)')) row.remove();
   glossaryClear.hidden = true;
-  void saveCurrentGlossary('глоссарий сайта удалён');
+  void saveCurrentGlossary(t('o_site_glossary_deleted'));
 });
 
 // ---------- YouTube ----------
@@ -713,7 +718,7 @@ let savedAssistantModel = '';
 
 function renderAssistantModels(models: readonly string[]): void {
   const ids = [...new Set([...models, ...(savedAssistantModel ? [savedAssistantModel] : [])])];
-  assistantModelSelect.replaceChildren(option('', 'Та же, что для перевода'), ...ids.map((id) => option(id, id)));
+  assistantModelSelect.replaceChildren(option('', t('o_same_model')), ...ids.map((id) => option(id, id)));
   assistantModelSelect.value = savedAssistantModel;
 }
 
@@ -748,17 +753,17 @@ const DICT_STALE_DAYS = 60;
 async function showDictionaries(): Promise<void> {
   try {
     const { dictionaries } = await sendToBackground({ type: 'dict-info' });
-    const names: Record<string, string> = { ja: 'Японский', zh: 'Китайский' };
+    const names: Record<string, string> = { ja: t('o_dict_ja'), zh: t('o_dict_zh') };
     const lines = dictionaries.map((d) => {
-      if (!d.installed || !d.header) return `${names[d.lang]}: не установлен — соберите словари (npm run dict), затем npm run build.`;
+      if (!d.installed || !d.header) return t('o_dict_missing', names[d.lang] ?? d.lang);
       const h = d.header;
       const age = Math.floor((Date.now() - Date.parse(h.built)) / 86_400_000);
-      const stale = age > DICT_STALE_DAYS ? ` Словарь собран ${age} дн. назад — пора обновить: npm run dict, npm run build.` : '';
-      return `${names[d.lang]}: ${h.source} от ${h.sourceDate}, собран ${h.built}, статей: ${h.entries.toLocaleString('ru')}. ${h.attribution}.${stale}`;
+      const stale = age > DICT_STALE_DAYS ? t('o_dict_stale', age) : '';
+      return t('o_dict_line', names[d.lang] ?? d.lang, h.source, h.sourceDate, h.built, h.entries.toLocaleString(uiLanguage()), h.attribution, stale);
     });
     dictInfoBox.replaceChildren(...lines.map((line) => Object.assign(document.createElement('div'), { textContent: line })));
   } catch (err) {
-    dictInfoBox.textContent = `Не удалось узнать: ${String(err)}`;
+    dictInfoBox.textContent = t('o_dict_unknown', String(err));
   }
 }
 
@@ -771,13 +776,13 @@ const hoverWarning = $('hover-warning');
 
 async function showShortcuts(): Promise<void> {
   const commands = await chrome.commands.getAll();
-  const key = (name: string): string => commands.find((c) => c.name === name)?.shortcut || 'не назначена';
+  const key = (name: string): string => commands.find((c) => c.name === name)?.shortcut || t('common_not_assigned');
   $('shortcut').textContent = key('translate-page');
   $('input-shortcut').textContent = key('translate-input');
   $('assistant-shortcut').textContent = key('open-assistant');
   $('learn-shortcut').textContent = key('toggle-learning');
   const input = commands.find((c) => c.name === 'translate-input')?.shortcut;
-  $('input-shortcut-hint').textContent = input || 'горячая клавиша (не назначена)';
+  $('input-shortcut-hint').textContent = input || t('o_shortcut_unset');
 }
 
 /** Service worker регистрирует content script; предупреждаем, если доступа к сайтам нет. */
@@ -788,15 +793,15 @@ async function syncHover(): Promise<void> {
     const noYoutube = youtubeAutoInput.checked && !state.youtubeAccess;
     youtubeWarning.hidden = !noYoutube;
     youtubeWarning.textContent = noYoutube
-      ? 'Доступ к youtube.com не разрешён: субтитры переводятся только кнопкой «Перевести субтитры» в окне расширения.'
+      ? t('o_no_youtube_access')
       : '';
     hoverWarning.hidden = !limited;
     hoverWarning.textContent = limited
-      ? 'Доступ ко всем сайтам не разрешён: перевод при наведении работает только на вкладках, где вы уже нажимали «Перевести».'
+      ? t('o_no_hover_access')
       : '';
   } catch (err) {
     hoverWarning.hidden = false;
-    hoverWarning.textContent = `Ошибка расширения: ${String(err)}`;
+    hoverWarning.textContent = t('common_extension_error', String(err));
   }
 }
 
@@ -827,9 +832,10 @@ async function init(): Promise<void> {
   const settings = await getSettings();
   savedServerUrl = settings.serverUrl;
   urlInput.value = settings.serverUrl;
-  profileSelect.replaceChildren(option('', 'Авто'), ...Object.values(PROFILES).map((p) => option(p.id, p.title)));
+  uiLanguageSelect.value = settings.uiLanguage;
+  profileSelect.replaceChildren(option('', t('o_profile_auto')), ...Object.values(PROFILES).map((p) => option(p.id, profileLabel(p))));
   profileSelect.value = settings.profile;
-  langSelect.replaceChildren(...LANGUAGES.map((l) => option(l.code, l.ruName)));
+  langSelect.replaceChildren(...LANGUAGES.map((l) => option(l.code, languageLabel(l))));
   langSelect.value = settings.targetLang;
   cacheEnabled.checked = settings.cacheEnabled;
   concurrencySelect.value = String(clampConcurrency(settings.concurrency));
@@ -842,7 +848,7 @@ async function init(): Promise<void> {
   showDisplayMode(settings.displayMode);
   hoverEnabledInput.checked = settings.hoverEnabled;
   hoverKeySelect.value = settings.hoverKey;
-  inputLangSelect.replaceChildren(...LANGUAGES.map((l) => option(l.code, l.ruName)));
+  inputLangSelect.replaceChildren(...LANGUAGES.map((l) => option(l.code, languageLabel(l))));
   inputLangSelect.value = settings.inputTargetLang;
   youtubeAutoInput.checked = settings.youtubeAuto;
   youtubeOriginalInput.checked = settings.youtubeShowOriginal;

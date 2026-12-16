@@ -18,6 +18,7 @@ import { getSettings, isAnswerLength, saveSettings } from '../shared/settings';
 import { renderAnswer } from './answer-view';
 import { initWordsView } from './words-view';
 import { icon, logoMark } from '../shared/icons';
+import { applyI18n, initI18n, t } from '../shared/i18n';
 
 export interface PanelEntry {
   id: string;
@@ -77,12 +78,12 @@ const owners = new Map<string, number>();
 const written = new Map<string, string>();
 let port: chrome.runtime.Port | null = null;
 
-const TASK_LABELS: Record<AssistantTask, string> = {
-  summary: 'Пересказ страницы',
-  recap: 'Что тут произошло?',
-  question: 'Вопрос',
-  explain: 'Объяснить',
-  who: 'Кто это / что это?',
+const TASK_LABELS: Record<AssistantTask, () => string> = {
+  summary: () => t('s_task_summary'),
+  recap: () => t('s_task_recap'),
+  question: () => t('s_task_question'),
+  explain: () => t('s_task_explain'),
+  who: () => t('s_task_who'),
 };
 
 function historyOf(id: number): PanelHistory {
@@ -130,7 +131,7 @@ function entryView(entry: PanelEntry): HTMLElement {
   box.dataset['task'] = entry.task;
   const q = document.createElement('div');
   q.className = 'q';
-  q.textContent = entry.task === 'question' ? (entry.question ?? '') : TASK_LABELS[entry.task];
+  q.textContent = entry.task === 'question' ? (entry.question ?? '') : TASK_LABELS[entry.task]();
   if (entry.fragment) {
     const fragment = document.createElement('span');
     fragment.className = 'fragment';
@@ -144,7 +145,7 @@ function entryView(entry: PanelEntry): HTMLElement {
   if (entry.state === 'running') {
     const stage = document.createElement('div');
     stage.className = 'stage';
-    stage.textContent = `${entry.stage ?? 'Думаю'}…`;
+    stage.textContent = `${entry.stage ?? t('s_thinking')}…`;
     box.append(stage);
   }
   if (entry.error) {
@@ -164,7 +165,7 @@ function entryView(entry: PanelEntry): HTMLElement {
 
 function render(): void {
   const history = tabId === null ? { title: '', entries: [] } : historyOf(tabId);
-  titleEl.textContent = history.title || 'Помощник';
+  titleEl.textContent = history.title || t('s_tab_assistant');
   titleEl.title = history.title;
   const nearBottom = historyEl.scrollHeight - historyEl.scrollTop - historyEl.clientHeight < 40;
   historyEl.replaceChildren(...(history.entries.length ? history.entries.map(entryView) : [emptyEl]));
@@ -192,7 +193,7 @@ function getPort(): chrome.runtime.Port {
     // Service worker перезапустился или расширение перезагружено: идущие задачи не закончатся.
     for (const [requestId, id] of owners) {
       const entry = historyOf(id).entries.find((e) => e.id === requestId);
-      if (entry?.state === 'running') Object.assign(entry, { state: 'error', stage: null, error: 'Соединение с расширением прервано. Попробуйте ещё раз.' });
+      if (entry?.state === 'running') Object.assign(entry, { state: 'error', stage: null, error: t('s_connection_lost') });
       saveHistory(id, true);
       renderIfCurrent(id);
     }
@@ -211,7 +212,7 @@ function onWorkerMessage(message: WorkerToPanel): void {
   if (message.type === 'panel-stage') entry.stage = message.stage;
   else if (message.type === 'panel-text') {
     entry.answer = message.text;
-    entry.stage = 'Пишу ответ';
+    entry.stage = t('s_writing');
   } else {
     owners.delete(message.requestId);
     entry.state = message.error ? 'error' : 'done';
@@ -220,7 +221,7 @@ function onWorkerMessage(message: WorkerToPanel): void {
     entry.model = message.model;
     if (message.text) entry.answer = message.text;
     if (message.title) history.title = message.title;
-    if (message.model) statusEl.textContent = `Модель: ${message.model}`;
+    if (message.model) statusEl.textContent = t('s_model', message.model);
   }
   saveHistory(id, message.type === 'panel-done');
   renderIfCurrent(id);
@@ -242,7 +243,7 @@ function ask(task: AssistantTask, extra: { question?: string; fragment?: string;
     ...(extra.fragment ? { fragment: extra.fragment } : {}),
     answer: '',
     error: null,
-    stage: 'Отправляю',
+    stage: t('s_sending'),
     state: 'running',
     model: null,
   };
@@ -337,6 +338,13 @@ async function switchTab(id: number | null): Promise<void> {
 }
 
 async function init(): Promise<void> {
+  await initI18n();
+  applyI18n();
+  // Значки — после текстов: applyI18n заменяет текст кнопок целиком.
+  $('logo').append(logoMark());
+  $('ask').append(icon('send'));
+  summaryButton.prepend(icon('list'));
+  recapButton.prepend(icon('book'));
   const settings = await getSettings();
   showAnswerLength(settings.assistantLength);
   windowId = (await chrome.windows.getCurrent()).id ?? null;
@@ -392,11 +400,5 @@ questionInput.addEventListener('keydown', (event) => {
 });
 stopButton.addEventListener('click', stop);
 clearButton.addEventListener('click', clear);
-
-// Значки: знак в шапке, стрелка «Спросить», иконки быстрых действий.
-$('logo').append(logoMark());
-$('ask').append(icon('send'));
-summaryButton.prepend(icon('list'));
-recapButton.prepend(icon('book'));
 
 void init();

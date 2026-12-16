@@ -1,0 +1,10 @@
+{
+  "extName": { "message": "Metaphrast" },
+  "extDescription": {
+    "message": "Translate pages with a local model: LM Studio, Ollama and other OpenAI-compatible servers. Text never goes to the cloud."
+  },
+  "cmdTranslatePage": { "message": "Translate page / show original" },
+  "cmdTranslateInput": { "message": "Translate text in an input field" },
+  "cmdOpenAssistant": { "message": "Open the assistant (side panel)" },
+  "cmdToggleLearning": { "message": "Learning mode: click a word for its analysis" }
+}

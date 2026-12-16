@@ -73,23 +73,23 @@
     <span class="wordmark">Metaphrast</span>
     <span class="status" id="status-chip">
       <i id="dot" class="dot"></i>
-      <span id="status-label">проверка…</span>
-      <select id="model" aria-label="Модель" hidden></select>
-      <span id="status-text" class="sr-only" role="status">Проверка соединения…</span>
+      <span id="status-label" data-i18n="p_checking_short">проверка…</span>
+      <select id="model" aria-label="Модель" data-i18n-aria-label="p_model" hidden></select>
+      <span id="status-text" class="sr-only" role="status" data-i18n="p_checking">Проверка соединения…</span>
     </span>
-    <button id="open-options" class="icon-btn" type="button" title="Настройки" aria-label="Настройки"></button>
+    <button id="open-options" class="icon-btn" type="button" title="Настройки" aria-label="Настройки" data-i18n-title="common_settings" data-i18n-aria-label="common_settings"></button>
   </header>
 
   <main class="body">
     <div class="langs">
-      <span id="page-lang" title="Язык страницы">Страница</span>
+      <span id="page-lang" title="Язык страницы" data-i18n-title="p_page_lang" data-i18n="common_page">Страница</span>
       <span id="lang-arrow"></span>
-      <select id="target-lang" class="field" aria-label="Перевести на"></select>
+      <select id="target-lang" class="field" aria-label="Перевести на" data-i18n-aria-label="p_translate_to"></select>
     </div>
 
-    <button id="translate" class="btn primary big" type="button"><span class="label">Перевести страницу</span></button>
-    <button id="stop" class="btn danger big" type="button" disabled hidden><span class="label">Стоп</span></button>
-    <button id="show-original" class="btn big" type="button" disabled hidden><span class="label">Показать оригинал</span></button>
+    <button id="translate" class="btn primary big" type="button"><span class="label" data-i18n="p_translate_page">Перевести страницу</span></button>
+    <button id="stop" class="btn danger big" type="button" disabled hidden><span class="label" data-i18n="p_stop">Стоп</span></button>
+    <button id="show-original" class="btn big" type="button" disabled hidden><span class="label" data-i18n="p_show_original">Показать оригинал</span></button>
 
     <div id="prog" class="prog" hidden>
       <div class="progress" id="progress-bar"><i></i></div>
@@ -98,53 +98,53 @@
     <div id="error" class="error" role="alert" hidden></div>
 
     <div class="line">
-      <span class="name">Показ</span>
-      <div id="display-mode" class="seg" role="group" aria-label="Показ перевода">
-        <button type="button" data-value="replace" aria-pressed="true" title="Перевод вместо оригинала">Вместо оригинала</button>
-        <button type="button" data-value="dual" aria-pressed="false" title="Оригинал и перевод под ним">Рядом</button>
+      <span class="name" data-i18n="p_display">Показ</span>
+      <div id="display-mode" class="seg" role="group" aria-label="Показ перевода" data-i18n-aria-label="p_display_mode">
+        <button type="button" data-value="replace" aria-pressed="true" title="Перевод вместо оригинала" data-i18n-title="p_display_replace_title" data-i18n="p_display_replace">Вместо оригинала</button>
+        <button type="button" data-value="dual" aria-pressed="false" title="Оригинал и перевод под ним" data-i18n-title="p_display_dual_title" data-i18n="p_display_dual">Рядом</button>
       </div>
     </div>
 
     <div id="style-block" class="line" hidden>
-      <label class="name" for="style">Стиль для <span id="style-host"></span></label>
+      <label class="name" for="style"><span data-i18n="p_style_for">Стиль для</span> <span id="style-host"></span></label>
       <select id="style" class="field"></select>
     </div>
 
     <div id="terms-block" class="terms" hidden>
-      <button id="find-terms" class="btn quiet small" type="button">Найти имена и термины</button>
+      <button id="find-terms" class="btn quiet small" type="button" data-i18n="p_find_terms">Найти имена и термины</button>
       <span id="terms-status"></span>
     </div>
   </main>
 
   <section id="subs-block" class="video card" hidden style="margin: 0 14px 14px; background: var(--bg)">
     <div class="row">
-      <span class="title"><span id="video-icon"></span>Видео</span>
-      <span class="subs-scale" title="Размер субтитров. На странице видео — клавиши «+» и «−»">
-        <button id="subs-smaller" class="icon-btn" type="button" aria-label="Мельче" style="width:26px;height:26px">A−</button>
+      <span class="title"><span id="video-icon"></span><span data-i18n="p_video">Видео</span></span>
+      <span class="subs-scale" title="Размер субтитров. На странице видео — клавиши «+» и «−»" data-i18n-title="p_subs_scale_title">
+        <button id="subs-smaller" class="icon-btn" type="button" aria-label="Мельче" data-i18n-aria-label="p_smaller" style="width:26px;height:26px">A−</button>
         <span id="subs-scale-value">100 %</span>
-        <button id="subs-larger" class="icon-btn" type="button" aria-label="Крупнее" style="width:26px;height:26px">A+</button>
+        <button id="subs-larger" class="icon-btn" type="button" aria-label="Крупнее" data-i18n-aria-label="p_larger" style="width:26px;height:26px">A+</button>
       </span>
     </div>
-    <button id="subs" class="btn" type="button"><span class="label">Перевести субтитры</span></button>
+    <button id="subs" class="btn" type="button"><span class="label" data-i18n="p_subs_translate">Перевести субтитры</span></button>
     <div id="subs-status" role="status"></div>
   </section>
 
   <section class="extra">
     <div class="line">
-      <label class="name" for="input-lang">Поля ввода <span id="input-shortcut"></span></label>
+      <label class="name" for="input-lang"><span data-i18n="p_input_fields">Поля ввода</span> <span id="input-shortcut"></span></label>
       <select id="input-lang" class="field"></select>
     </div>
     <label id="never-row" class="line" hidden>
-      <span class="name">Не переводить <span id="site-host"></span> автоматически</span>
+      <span class="name"><span data-i18n="p_never_before">Не переводить</span> <span id="site-host"></span> <span data-i18n="p_never_after">автоматически</span></span>
       <span class="switch"><input id="never-site" type="checkbox"><span></span></span>
     </label>
     <div id="hover-hint" class="muted" hidden></div>
   </section>
 
-  <nav class="tools" aria-label="Инструменты">
-    <button id="learn" class="tool" type="button" title="Клик по слову на странице — разбор слова (Alt+L)" aria-pressed="false"><span class="label">Изучение</span></button>
-    <button id="ruby" class="tool" type="button" disabled title="Чтения над иероглифами: фуригана (японский), пиньинь (китайский). Только на японских и китайских страницах" aria-pressed="false"><span class="label">Чтения</span></button>
-    <button id="assistant" class="tool" type="button" title="Боковая панель: пересказ, вопросы по тексту (Alt+Q)"><span class="label">Помощник</span></button>
+  <nav class="tools" aria-label="Инструменты" data-i18n-aria-label="p_tools">
+    <button id="learn" class="tool" type="button" title="Клик по слову на странице — разбор слова (Alt+L)" data-i18n-title="p_learn_title" aria-pressed="false"><span class="label" data-i18n="p_learn">Изучение</span></button>
+    <button id="ruby" class="tool" type="button" disabled title="Чтения над иероглифами: фуригана (японский), пиньинь (китайский). Только на японских и китайских страницах" data-i18n-title="p_ruby_title" aria-pressed="false"><span class="label" data-i18n="p_ruby">Чтения</span></button>
+    <button id="assistant" class="tool" type="button" title="Боковая панель: пересказ, вопросы по тексту (Alt+Q)" data-i18n-title="p_assistant_title"><span class="label" data-i18n="p_assistant">Помощник</span></button>
   </nav>
 
   <script type="module" src="popup.js"></script>

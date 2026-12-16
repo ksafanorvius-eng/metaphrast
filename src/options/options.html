@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <title>Metaphrast — настройки</title>
+  <title data-i18n="o_page_title">Metaphrast — настройки</title>
   <link rel="stylesheet" href="ui.css">
   <style>
     body { background: var(--surface); }
@@ -110,36 +110,36 @@
 </head>
 <body>
 <div class="layout">
-  <nav class="sections" aria-label="Разделы настроек">
+  <nav class="sections" aria-label="Разделы настроек" data-i18n-aria-label="o_page_text_aria_label">
     <div class="brand"><span id="logo" class="logo"></span><span class="wordmark">Metaphrast</span></div>
-    <a href="#general" data-section="general" data-icon="plug">Основное</a>
-    <a href="#translation" data-section="translation" data-icon="translate">Перевод</a>
-    <a href="#sites" data-section="sites" data-icon="globe">Сайты</a>
-    <a href="#glossary" data-section="glossary" data-icon="list">Глоссарий</a>
+    <a href="#general" data-section="general" data-icon="plug" data-i18n="o_nav_general">Основное</a>
+    <a href="#translation" data-section="translation" data-icon="translate" data-i18n="o_nav_translation">Перевод</a>
+    <a href="#sites" data-section="sites" data-icon="globe" data-i18n="o_nav_sites">Сайты</a>
+    <a href="#glossary" data-section="glossary" data-icon="list" data-i18n="o_nav_glossary">Глоссарий</a>
     <a href="#youtube" data-section="youtube" data-icon="cc">YouTube</a>
-    <a href="#assistant" data-section="assistant" data-icon="chat">Помощник</a>
-    <a href="#learn" data-section="learn" data-icon="book">Изучение языка</a>
-    <a href="#keys" data-section="keys" data-icon="key">Клавиши</a>
+    <a href="#assistant" data-section="assistant" data-icon="chat" data-i18n="o_nav_assistant">Помощник</a>
+    <a href="#learn" data-section="learn" data-icon="book" data-i18n="o_nav_learn">Изучение языка</a>
+    <a href="#keys" data-section="keys" data-icon="key" data-i18n="o_nav_keys">Клавиши</a>
     <div class="sep"></div>
-    <a href="#advanced" data-section="advanced" data-icon="sliders">Для опытных</a>
+    <a href="#advanced" data-section="advanced" data-icon="sliders" data-i18n="o_nav_advanced">Для опытных</a>
   </nav>
 
   <main>
     <!-- ---------- Основное ---------- -->
     <section id="section-general" data-section="general">
-      <h1>Основное</h1>
-      <p class="lead">Сервер с моделью и язык, на который переводить.</p>
+      <h1 data-i18n="o_general_title">Основное</h1>
+      <p class="lead" data-i18n="o_general_lead">Сервер с моделью и язык, на который переводить.</p>
       <div class="group">
         <div class="setting stack">
           <div>
-            <div class="t"><label for="server-url">Адрес сервера</label></div>
-            <div class="d">Сервер с API, совместимым с OpenAI: LM Studio, Ollama, llama.cpp и другие</div>
+            <div class="t"><label for="server-url" data-i18n="o_server_url">Адрес сервера</label></div>
+            <div class="d" data-i18n="o_server_url_d">Сервер с API, совместимым с OpenAI: LM Studio, Ollama, llama.cpp и другие</div>
           </div>
           <div class="row">
             <input id="server-url" class="field" type="text" spellcheck="false" placeholder="http://localhost:1234/v1">
-            <button id="check" class="btn" type="button">Проверить</button>
+            <button id="check" class="btn" type="button" data-i18n="o_check">Проверить</button>
           </div>
-          <div id="server-presets" class="row small muted" role="group" aria-label="Адрес сервера по умолчанию">Подставить:
+          <div id="server-presets" class="row small muted" role="group" aria-label="Адрес сервера по умолчанию" data-i18n-aria-label="o_server_presets_aria_label"><span data-i18n="o_server_presets_part">Подставить:</span>
             <button class="chip" type="button" data-url="http://localhost:1234/v1">LM Studio</button>
             <button class="chip" type="button" data-url="http://localhost:11434/v1">Ollama</button>
             <button class="chip" type="button" data-url="http://localhost:8080/v1">llama.cpp</button>
@@ -147,146 +147,152 @@
           <div id="check-result" class="result" role="status" hidden></div>
         </div>
         <div id="model-field" class="setting" hidden>
-          <div><div class="t"><label for="model">Модель</label></div><div class="d">Модель для перевода; та же видна в окне расширения</div></div>
+          <div><div class="t"><label for="model" data-i18n="o_model">Модель</label></div><div class="d" data-i18n="o_model_d">Модель для перевода; та же видна в окне расширения</div></div>
           <div class="ctl"><select id="model" class="field"></select></div>
         </div>
         <div class="setting">
-          <div><div class="t"><label for="target-lang">Язык перевода</label></div><div class="d">На него переводятся страницы, субтитры и выделенный текст</div></div>
+          <div><div class="t"><label for="target-lang" data-i18n="o_target_lang">Язык перевода</label></div><div class="d" data-i18n="o_target_lang_d">На него переводятся страницы, субтитры и выделенный текст</div></div>
           <div class="ctl"><select id="target-lang" class="field"></select></div>
+        </div>
+        <div class="setting">
+          <div><div class="t"><label for="ui-language" data-i18n="o_ui_language">Язык интерфейса</label></div><div class="d" data-i18n="o_ui_language_d">Меню, настройки, панель и подсказки на странице; страница настроек перезагрузится</div></div>
+          <div class="ctl"><select id="ui-language" class="field">
+            <option value="auto" data-i18n="o_ui_language_auto">Как в браузере</option><option value="ru">Русский</option><option value="en">English</option>
+          </select></div>
         </div>
       </div>
     </section>
 
     <!-- ---------- Перевод ---------- -->
     <section id="section-translation" data-section="translation" hidden>
-      <h1>Перевод</h1>
-      <p class="lead">Как расширение переводит и показывает текст.</p>
+      <h1 data-i18n="o_translation_title">Перевод</h1>
+      <p class="lead" data-i18n="o_translation_lead">Как расширение переводит и показывает текст.</p>
       <div class="group">
         <div class="setting">
-          <div><div class="t">Стиль по умолчанию<button class="help" type="button" aria-controls="more-style">?</button></div>
-            <div class="d">Художественный — для книг, точный — для документации</div></div>
-          <div class="ctl"><div id="default-style" class="seg" role="group" aria-label="Стиль по умолчанию"></div></div>
+          <div><div class="t"><span data-i18n="o_default_style_t_part">Стиль по умолчанию</span><button class="help" type="button" aria-controls="more-style">?</button></div>
+            <div class="d" data-i18n="o_default_style_d">Художественный — для книг, точный — для документации</div></div>
+          <div class="ctl"><div id="default-style" class="seg" role="group" aria-label="Стиль по умолчанию" data-i18n-aria-label="o_default_style_aria_label"></div></div>
         </div>
-        <div id="more-style" class="more" hidden>Художественный — свободнее, для книг и рассказов; точный — ближе к тексту,
+        <div id="more-style" class="more" hidden data-i18n="o_more_style">Художественный — свободнее, для книг и рассказов; точный — ближе к тексту,
           для документации. Для отдельного сайта стиль выбирается в окне расширения.</div>
         <div class="setting">
-          <div><div class="t">Показ перевода</div><div class="d">Вместо оригинала или под ним</div></div>
-          <div class="ctl"><div id="display-mode" class="seg" role="group" aria-label="Показ перевода">
-            <button type="button" data-value="replace">Вместо оригинала</button><button type="button" data-value="dual">Рядом</button>
+          <div><div class="t" data-i18n="o_display_mode_t">Показ перевода</div><div class="d" data-i18n="o_display_mode_d">Вместо оригинала или под ним</div></div>
+          <div class="ctl"><div id="display-mode" class="seg" role="group" aria-label="Показ перевода" data-i18n-aria-label="o_display_mode_aria_label">
+            <button type="button" data-value="replace" data-i18n="o_display_mode_replace">Вместо оригинала</button><button type="button" data-value="dual" data-i18n="o_display_mode_dual">Рядом</button>
           </div></div>
         </div>
         <div class="setting">
-          <div><div class="t"><label for="use-context">Учитывать предыдущие абзацы</label><button class="help" type="button" aria-controls="more-context">?</button></div>
-            <div class="d">Сохраняются род, обращения и имена</div></div>
+          <div><div class="t"><label for="use-context" data-i18n="o_use_context">Учитывать предыдущие абзацы</label><button class="help" type="button" aria-controls="more-context">?</button></div>
+            <div class="d" data-i18n="o_use_context_d">Сохраняются род, обращения и имена</div></div>
           <div class="ctl"><span class="switch"><input id="use-context" type="checkbox"><span></span></span></div>
         </div>
-        <div id="more-context" class="more" hidden>С каждой пачкой модель получает 1–2 абзаца, стоящие перед ней, — так в начале
+        <div id="more-context" class="more" hidden data-i18n="o_more_context">С каждой пачкой модель получает 1–2 абзаца, стоящие перед ней, — так в начале
           пачки сохраняются род, обращения («ты» или «вы») и имена. На скорость почти не влияет; пачки становятся немного меньше.</div>
         <div class="setting">
-          <div><div class="t"><label for="preset-glossary">Глоссарий «ИИ и разработка»</label><button class="help" type="button" aria-controls="more-preset">?</button></div>
-            <div class="d">Промпт, токен, хук — одинаково на всех сайтах; пока только для перевода на русский</div>
-            <details id="preset-details"><summary>Термины (<span id="preset-count"></span>)</summary><div id="preset-list"></div></details></div>
+          <div><div class="t"><label for="preset-glossary" data-i18n="o_preset_glossary">Глоссарий «ИИ и разработка»</label><button class="help" type="button" aria-controls="more-preset">?</button></div>
+            <div class="d" data-i18n="o_preset_details_d">Промпт, токен, хук — одинаково на всех сайтах; пока только для перевода на русский</div>
+            <details id="preset-details"><summary><span data-i18n="o_preset_details_x_part">Термины (</span><span id="preset-count"></span>)</summary><div id="preset-list"></div></details></div>
           <div class="ctl"><span class="switch"><input id="preset-glossary" type="checkbox"><span></span></span></div>
         </div>
-        <div id="more-preset" class="more" hidden>Термины ИИ и программирования переводятся одинаково на всех страницах: промпт,
+        <div id="more-preset" class="more" hidden data-i18n="o_more_preset">Термины ИИ и программирования переводятся одинаково на всех страницах: промпт,
           токен, хук, пул-реквест; Claude и названия курсов не переводятся. Чтобы перевести термин по-своему, добавьте его
           в раздел «Глоссарий» — ваш вариант важнее встроенного.</div>
         <div class="setting">
-          <div><div class="t"><label for="label-hints">Оригинал у названий кнопок</label></div>
-            <div class="d">«Перейдите в <b>Настройки</b> (Settings)» — чтобы найти кнопку в английском интерфейсе</div></div>
+          <div><div class="t"><label for="label-hints" data-i18n="o_label_hints">Оригинал у названий кнопок</label></div>
+            <div class="d"><span data-i18n="o_label_hints_d_part">«Перейдите в</span> <b data-i18n="o_label_hints_example">Настройки</b> <span data-i18n="o_label_hints_d_part_2">(Settings)» — чтобы найти кнопку в английском интерфейсе</span></div></div>
           <div class="ctl"><span class="switch"><input id="label-hints" type="checkbox"><span></span></span></div>
         </div>
         <div class="setting">
-          <div><div class="t"><label for="card-scale">Размер текста карточки перевода</label><button class="help" type="button" aria-controls="more-card">?</button></div>
-            <div class="d">Карточка с переводом выделенного текста; 100 % — 14 px</div></div>
+          <div><div class="t"><label for="card-scale" data-i18n="o_card_scale">Размер текста карточки перевода</label><button class="help" type="button" aria-controls="more-card">?</button></div>
+            <div class="d" data-i18n="o_card_scale_d">Карточка с переводом выделенного текста; 100 % — 14 px</div></div>
           <div class="ctl"><select id="card-scale" class="field"></select></div>
         </div>
-        <div id="more-card" class="more" hidden>Карточка открывается из контекстного меню или Alt+T при выделенном тексте.
+        <div id="more-card" class="more" hidden data-i18n="o_more_card">Карточка открывается из контекстного меню или Alt+T при выделенном тексте.
           Переводы на самой странице берут её шрифт и увеличиваются вместе со страницей (Ctrl + колёсико).</div>
       </div>
     </section>
 
     <!-- ---------- Сайты ---------- -->
     <section id="section-sites" data-section="sites" hidden>
-      <h1>Сайты</h1>
-      <p class="lead">Автоперевод: какие сайты и языки переводить сами, без нажатия кнопки.</p>
+      <h1 data-i18n="o_sites_title">Сайты</h1>
+      <p class="lead" data-i18n="o_sites_lead">Автоперевод: какие сайты и языки переводить сами, без нажатия кнопки.</p>
       <div class="group">
         <div class="setting stack">
-          <div><div class="t"><label for="auto-sites">Всегда переводить сайты</label></div>
-            <div class="d">По одному домену в строке; поддомены тоже (reddit.com → old.reddit.com)</div></div>
+          <div><div class="t"><label for="auto-sites" data-i18n="o_auto_sites">Всегда переводить сайты</label></div>
+            <div class="d" data-i18n="o_auto_sites_d">По одному домену в строке; поддомены тоже (reddit.com → old.reddit.com)</div></div>
           <textarea id="auto-sites" class="field" rows="3" spellcheck="false" placeholder="reddit.com&#10;x.com"></textarea>
         </div>
         <div class="setting stack">
-          <div><div class="t"><label for="auto-lang-search">Всегда переводить страницы на языках</label></div>
-            <div class="d">Начните вводить название языка</div></div>
-          <div id="auto-langs" class="chips" data-empty="Языки не выбраны"></div>
+          <div><div class="t"><label for="auto-lang-search" data-i18n="o_auto_lang_search">Всегда переводить страницы на языках</label></div>
+            <div class="d" data-i18n="o_auto_langs_d">Начните вводить название языка</div></div>
+          <div id="auto-langs" class="chips" data-empty="Языки не выбраны" data-i18n-data-empty="o_auto_langs_data_empty"></div>
           <div class="lang-search">
-            <input id="auto-lang-search" class="field" type="text" spellcheck="false" autocomplete="off" placeholder="Например, японский" aria-describedby="auto-lang-matches">
+            <input id="auto-lang-search" class="field" type="text" spellcheck="false" autocomplete="off" placeholder="Например, японский" aria-describedby="auto-lang-matches" data-i18n-placeholder="o_auto_lang_search_placeholder">
             <div id="auto-lang-matches" class="matches"></div>
           </div>
         </div>
         <div class="setting stack">
-          <div><div class="t"><label for="never-sites">Не переводить автоматически</label></div>
-            <div class="d">Эти сайты не переводятся сами, даже если подходят по языку; кнопка «Перевести» на них работает</div></div>
+          <div><div class="t"><label for="never-sites" data-i18n="o_never_sites">Не переводить автоматически</label></div>
+            <div class="d" data-i18n="o_never_sites_d">Эти сайты не переводятся сами, даже если подходят по языку; кнопка «Перевести» на них работает</div></div>
           <textarea id="never-sites" class="field" rows="2" spellcheck="false" placeholder="github.com"></textarea>
         </div>
       </div>
-      <div class="muted small">Для автоперевода нужен доступ ко всем сайтам — Chrome спросит разрешение, когда вы добавите сайт или язык.</div>
+      <div class="muted small" data-i18n="o_sites_text">Для автоперевода нужен доступ ко всем сайтам — Chrome спросит разрешение, когда вы добавите сайт или язык.</div>
       <div id="auto-warning" class="warn" role="status" hidden></div>
     </section>
 
     <!-- ---------- Глоссарий ---------- -->
     <section id="section-glossary" data-section="glossary" hidden>
-      <h1 id="glossary-section">Глоссарий</h1>
-      <p class="lead">Как переводить имена и термины: общий список и списки для отдельных сайтов.</p>
+      <h1 id="glossary-section" data-i18n="o_glossary_title">Глоссарий</h1>
+      <p class="lead" data-i18n="o_glossary_lead">Как переводить имена и термины: общий список и списки для отдельных сайтов.</p>
       <div class="group">
         <div class="setting stack">
           <div class="row">
-            <select id="glossary-select" class="field" style="flex: 1" aria-label="Глоссарий"></select>
-            <button id="glossary-clear" class="btn danger" type="button" hidden>Удалить все термины сайта</button>
+            <select id="glossary-select" class="field" style="flex: 1" aria-label="Глоссарий" data-i18n-aria-label="o_glossary_select_aria_label"></select>
+            <button id="glossary-clear" class="btn danger" type="button" hidden data-i18n="o_glossary_clear">Удалить все термины сайта</button>
           </div>
           <div id="glossary-scope" class="d"></div>
           <div id="draft-bar" class="draft-bar" hidden>
             <span id="draft-msg" class="msg"></span>
-            <button id="save" class="btn primary small" type="button">Сохранить найденные</button>
-            <button id="draft-discard" class="btn quiet small" type="button">Отклонить</button>
+            <button id="save" class="btn primary small" type="button" data-i18n="o_save">Сохранить найденные</button>
+            <button id="draft-discard" class="btn quiet small" type="button" data-i18n="o_draft_discard">Отклонить</button>
           </div>
           <div id="glossary-rows"></div>
           <div class="toolbar">
-            <button id="glossary-add" class="btn" type="button">Добавить термин</button>
-            <button id="glossary-import" class="btn quiet" type="button">Импорт CSV</button>
-            <button id="glossary-export" class="btn quiet" type="button">Экспорт CSV</button>
+            <button id="glossary-add" class="btn" type="button" data-i18n="o_glossary_add">Добавить термин</button>
+            <button id="glossary-import" class="btn quiet" type="button" data-i18n="o_glossary_import">Импорт CSV</button>
+            <button id="glossary-export" class="btn quiet" type="button" data-i18n="o_glossary_export">Экспорт CSV</button>
             <input id="glossary-file" type="file" accept=".csv,text/csv,text/plain" hidden>
             <span id="glossary-info" class="muted small"></span>
           </div>
         </div>
       </div>
-      <div class="muted small">CSV: две колонки — термин и перевод, через запятую или точку с запятой. При импорте совпадающие термины заменяются.</div>
+      <div class="muted small" data-i18n="o_glossary_text">CSV: две колонки — термин и перевод, через запятую или точку с запятой. При импорте совпадающие термины заменяются.</div>
     </section>
 
     <!-- ---------- YouTube ---------- -->
     <section id="section-youtube" data-section="youtube" hidden>
       <h1>YouTube</h1>
-      <p class="lead">Перевод субтитров второй строкой внизу плеера — на YouTube и во встроенных видео.</p>
+      <p class="lead" data-i18n="o_youtube_lead">Перевод субтитров второй строкой внизу плеера — на YouTube и во встроенных видео.</p>
       <div class="group">
         <div class="setting">
-          <div><div class="t"><label for="youtube-auto">Переводить субтитры на всех видео</label><button class="help" type="button" aria-controls="more-youtube">?</button></div>
-            <div class="d">Иначе — кнопкой «Перевести субтитры» в окне расширения</div></div>
+          <div><div class="t"><label for="youtube-auto" data-i18n="o_youtube_auto">Переводить субтитры на всех видео</label><button class="help" type="button" aria-controls="more-youtube">?</button></div>
+            <div class="d" data-i18n="o_youtube_auto_d">Иначе — кнопкой «Перевести субтитры» в окне расширения</div></div>
           <div class="ctl"><span class="switch"><input id="youtube-auto" type="checkbox"><span></span></span></div>
         </div>
-        <div id="more-youtube" class="more" hidden>Перевод видео сохраняется, и при повторном просмотре появляется сразу. Видео
+        <div id="more-youtube" class="more" hidden data-i18n="o_more_youtube">Перевод видео сохраняется, и при повторном просмотре появляется сразу. Видео
           YouTube, встроенные в другие сайты (курсы, статьи), тоже переводятся. Для автоматического режима и встроенных видео
           нужен доступ к youtube.com и youtube-nocookie.com — Chrome спросит разрешение при включении.</div>
         <div class="setting">
-          <div><div class="t"><label for="youtube-original">Оригинал над переводом</label></div><div class="d">Две строки: исходная реплика и перевод</div></div>
+          <div><div class="t"><label for="youtube-original" data-i18n="o_youtube_original">Оригинал над переводом</label></div><div class="d" data-i18n="o_youtube_original_d">Две строки: исходная реплика и перевод</div></div>
           <div class="ctl"><span class="switch"><input id="youtube-original" type="checkbox"><span></span></span></div>
         </div>
         <div class="setting">
-          <div><div class="t"><label for="youtube-scale">Размер субтитров</label><button class="help" type="button" aria-controls="more-subs">?</button></div>
-            <div class="d">Меняется и на странице видео: «+» и «−» или «A−» / «A+» в окне расширения</div></div>
-          <div class="ctl"><select id="youtube-scale" class="field" aria-label="Размер субтитров"></select></div>
+          <div><div class="t"><label for="youtube-scale" data-i18n="o_youtube_scale">Размер субтитров</label><button class="help" type="button" aria-controls="more-subs">?</button></div>
+            <div class="d" data-i18n="o_youtube_scale_d">Меняется и на странице видео: «+» и «−» или «A−» / «A+» в окне расширения</div></div>
+          <div class="ctl"><select id="youtube-scale" class="field" aria-label="Размер субтитров" data-i18n-aria-label="o_youtube_scale_aria_label"></select></div>
         </div>
-        <div id="more-subs" class="more" hidden>Клавиши «+» и «−» работают, пока показан перевод. Длинная реплика уменьшается
+        <div id="more-subs" class="more" hidden data-i18n="o_more_subs">Клавиши «+» и «−» работают, пока показан перевод. Длинная реплика уменьшается
           сама, чтобы поместиться в плеер.</div>
       </div>
       <div id="youtube-warning" class="warn" role="status" hidden></div>
@@ -294,20 +300,20 @@
 
     <!-- ---------- Помощник ---------- -->
     <section id="section-assistant" data-section="assistant" hidden>
-      <h1>Помощник</h1>
-      <p class="lead">Боковая панель: пересказ страницы, вопросы по тексту, «Объяснить» и «Кто это?» в контекстном меню. <kbd>Alt+Q</kbd></p>
+      <h1 data-i18n="o_assistant_title">Помощник</h1>
+      <p class="lead"><span data-i18n="o_assistant_lead_part">Боковая панель: пересказ страницы, вопросы по тексту, «Объяснить» и «Кто это?» в контекстном меню.</span> <kbd>Alt+Q</kbd></p>
       <div class="group">
         <div class="setting">
-          <div><div class="t"><label for="assistant-model">Модель помощника</label><button class="help" type="button" aria-controls="more-assistant">?</button></div>
-            <div class="d">Hy-MT3-7B справляется и с этим — по умолчанию та же, что для перевода</div></div>
+          <div><div class="t"><label for="assistant-model" data-i18n="o_assistant_model">Модель помощника</label><button class="help" type="button" aria-controls="more-assistant">?</button></div>
+            <div class="d" data-i18n="o_assistant_model_d">Hy-MT3-7B справляется и с этим — по умолчанию та же, что для перевода</div></div>
           <div class="ctl"><select id="assistant-model" class="field"></select></div>
         </div>
-        <div id="more-assistant" class="more" hidden>Другую модель LM Studio загрузит при первом вопросе (если в LM Studio включена
+        <div id="more-assistant" class="more" hidden data-i18n="o_more_assistant">Другую модель LM Studio загрузит при первом вопросе (если в LM Studio включена
           загрузка по запросу), и это займёт время: в 16 ГБ видеопамяти две модели сразу не помещаются.</div>
         <div class="setting">
-          <div><div class="t">Длина ответа</div><div class="d">Меняется и в боковой панели, рядом с полем вопроса</div></div>
-          <div class="ctl"><div id="assistant-length" class="seg" role="group" aria-label="Длина ответа">
-            <button type="button" data-value="short">Коротко</button><button type="button" data-value="detailed">Подробно</button>
+          <div><div class="t" data-i18n="o_assistant_length_t">Длина ответа</div><div class="d" data-i18n="o_assistant_length_d">Меняется и в боковой панели, рядом с полем вопроса</div></div>
+          <div class="ctl"><div id="assistant-length" class="seg" role="group" aria-label="Длина ответа" data-i18n-aria-label="o_assistant_length_aria_label">
+            <button type="button" data-value="short" data-i18n="o_assistant_length_short">Коротко</button><button type="button" data-value="detailed" data-i18n="o_assistant_length_detailed">Подробно</button>
           </div></div>
         </div>
       </div>
@@ -315,61 +321,60 @@
 
     <!-- ---------- Изучение языка ---------- -->
     <section id="section-learn" data-section="learn" hidden>
-      <h1>Изучение языка</h1>
-      <p class="lead">Клик по слову — разбор: чтение, словарная форма, грамматика, перевод. <kbd>Alt+L</kbd></p>
+      <h1 data-i18n="o_learn_title">Изучение языка</h1>
+      <p class="lead"><span data-i18n="o_learn_lead_part">Клик по слову — разбор: чтение, словарная форма, грамматика, перевод.</span> <kbd>Alt+L</kbd></p>
       <div class="group">
         <div class="setting">
-          <div><div class="t"><label for="anki-deck">Колода Anki</label><button class="help" type="button" aria-controls="more-anki">?</button></div>
-            <div class="d">В неё импортируются слова из «Моих слов»</div></div>
+          <div><div class="t"><label for="anki-deck" data-i18n="o_anki_deck">Колода Anki</label><button class="help" type="button" aria-controls="more-anki">?</button></div>
+            <div class="d" data-i18n="o_anki_deck_d">В неё импортируются слова из «Моих слов»</div></div>
           <div class="ctl"><input id="anki-deck" class="field" type="text" spellcheck="false" placeholder="Metaphrast"></div>
         </div>
-        <div id="more-anki" class="more" hidden>Слово в ссылке — <kbd>Alt</kbd>+клик. «Сохранить» в карточке добавляет слово во
-          вкладку «Мои слова» боковой панели, оттуда — экспорт: файл импортируется в Anki (Файл → Импорт) сразу в эту колоду.</div>
+        <div id="more-anki" class="more" hidden><span data-i18n="o_more_anki_part">Слово в ссылке —</span> <kbd>Alt</kbd><span data-i18n="o_more_anki_part_2">+клик. «Сохранить» в карточке добавляет слово во вкладку «Мои слова» боковой панели, оттуда — экспорт: файл импортируется в Anki (Файл → Импорт) сразу в эту колоду.</span></div>
         <div class="setting">
-          <div><div class="t"><label for="ruby-scale">Размер фуриганы и пиньиня</label></div>
-            <div class="d">Доля от текста страницы; включаются кнопкой «Фуригана» / «Пиньинь» в окне расширения</div></div>
+          <div><div class="t"><label for="ruby-scale" data-i18n="o_ruby_scale">Размер фуриганы и пиньиня</label></div>
+            <div class="d" data-i18n="o_ruby_scale_d">Доля от текста страницы; включаются кнопкой «Фуригана» / «Пиньинь» в окне расширения</div></div>
           <div class="ctl"><select id="ruby-scale" class="field"></select></div>
         </div>
         <div class="setting stack">
-          <div><div class="t">Словари</div></div>
-          <div id="dict-info" class="d">Проверяю…</div>
+          <div><div class="t" data-i18n="o_dict_info_t">Словари</div></div>
+          <div id="dict-info" class="d" data-i18n="o_dict_info">Проверяю…</div>
         </div>
       </div>
     </section>
 
     <!-- ---------- Клавиши ---------- -->
     <section id="section-keys" data-section="keys" hidden>
-      <h1>Клавиши</h1>
-      <p class="lead">Горячие клавиши, перевод при наведении и в полях ввода.</p>
+      <h1 data-i18n="o_keys_title">Клавиши</h1>
+      <p class="lead" data-i18n="o_keys_lead">Горячие клавиши, перевод при наведении и в полях ввода.</p>
       <div class="group">
         <table class="keys">
-          <tr><td>Перевести страницу / показать оригинал</td><td><kbd id="shortcut">Alt+T</kbd></td></tr>
-          <tr><td>Перевести текст в поле ввода</td><td><kbd id="input-shortcut">Alt+I</kbd></td></tr>
-          <tr><td>Открыть помощника</td><td><kbd id="assistant-shortcut">Alt+Q</kbd></td></tr>
-          <tr><td>Режим изучения</td><td><kbd id="learn-shortcut">Alt+L</kbd></td></tr>
-        </table>
+          <tbody><tr><td data-i18n="o_keys_row">Перевести страницу / показать оригинал</td><td><kbd id="shortcut">Alt+T</kbd></td></tr>
+          <tr><td data-i18n="o_keys_row_2">Перевести текст в поле ввода</td><td><kbd id="input-shortcut">Alt+I</kbd></td></tr>
+          <tr><td data-i18n="o_keys_row_3">Открыть помощника</td><td><kbd id="assistant-shortcut">Alt+Q</kbd></td></tr>
+          <tr><td data-i18n="o_keys_row_4">Режим изучения</td><td><kbd id="learn-shortcut">Alt+L</kbd></td></tr>
+        </tbody></table>
       </div>
-      <div class="muted small" style="margin: -8px 0 var(--space-4)">Изменить: <a id="open-shortcuts" href="#">chrome://extensions/shortcuts</a></div>
+      <div class="muted small" style="margin: -8px 0 var(--space-4)"><span data-i18n="o_keys_text_part">Изменить:</span> <a id="open-shortcuts" href="#">chrome://extensions/shortcuts</a></div>
       <div class="group">
         <div class="setting">
-          <div><div class="t"><label for="hover-enabled">Перевод абзаца при наведении</label><button class="help" type="button" aria-controls="more-hover">?</button></div>
-            <div class="d">Курсор над абзацем при зажатой клавише — перевод под абзацем</div></div>
+          <div><div class="t"><label for="hover-enabled" data-i18n="o_hover_enabled">Перевод абзаца при наведении</label><button class="help" type="button" aria-controls="more-hover">?</button></div>
+            <div class="d" data-i18n="o_hover_key_d">Курсор над абзацем при зажатой клавише — перевод под абзацем</div></div>
           <div class="ctl">
-            <select id="hover-key" class="field" aria-label="Клавиша">
+            <select id="hover-key" class="field" aria-label="Клавиша" data-i18n-aria-label="o_hover_key_aria_label">
               <option value="Alt">Alt</option><option value="Control">Ctrl</option><option value="Shift">Shift</option>
             </select>
             <span class="switch"><input id="hover-enabled" type="checkbox"><span></span></span>
           </div>
         </div>
-        <div id="more-hover" class="more" hidden>Новое нажатие клавиши над переведённым абзацем убирает перевод. Нужен доступ ко всем
+        <div id="more-hover" class="more" hidden data-i18n="o_more_hover">Новое нажатие клавиши над переведённым абзацем убирает перевод. Нужен доступ ко всем
           сайтам — Chrome спросит разрешение при включении; без него наведение работает только на вкладках, где вы уже
           нажимали «Перевести».</div>
         <div class="setting">
-          <div><div class="t"><label for="input-lang">Текст в полях ввода переводить на</label><button class="help" type="button" aria-controls="more-input">?</button></div>
-            <div class="d">Курсор в поле и <kbd id="input-shortcut-hint">Alt+I</kbd> — текст заменяется переводом</div></div>
+          <div><div class="t"><label for="input-lang" data-i18n="o_input_lang">Текст в полях ввода переводить на</label><button class="help" type="button" aria-controls="more-input">?</button></div>
+            <div class="d"><span data-i18n="o_input_shortcut_hint_d_part">Курсор в поле и</span> <kbd id="input-shortcut-hint">Alt+I</kbd> <span data-i18n="o_input_shortcut_hint_d_part_2">— текст заменяется переводом</span></div></div>
           <div class="ctl"><select id="input-lang" class="field"></select></div>
         </div>
-        <div id="more-input" class="more" hidden>Если что-то выделено — переводится только выделенное. Ctrl+Z возвращает исходный
+        <div id="more-input" class="more" hidden data-i18n="o_more_input">Если что-то выделено — переводится только выделенное. Ctrl+Z возвращает исходный
           текст. Язык можно поменять и в окне расширения.</div>
       </div>
       <div id="hover-warning" class="warn" role="status" hidden></div>
@@ -377,46 +382,46 @@
 
     <!-- ---------- Для опытных ---------- -->
     <section id="section-advanced" data-section="advanced" hidden>
-      <h1>Для опытных</h1>
-      <p class="lead">Скорость и технические параметры. Обычно менять не нужно.</p>
+      <h1 data-i18n="o_advanced_title">Для опытных</h1>
+      <p class="lead" data-i18n="o_advanced_lead">Скорость и технические параметры. Обычно менять не нужно.</p>
       <div class="group">
         <div class="setting">
-          <div><div class="t"><label for="profile">Профиль модели</label></div>
-            <div class="d">«Авто»: Hy-MT3, если в имени модели есть «hy-mt», иначе универсальный (JSON)</div></div>
+          <div><div class="t"><label for="profile" data-i18n="o_profile">Профиль модели</label></div>
+            <div class="d" data-i18n="o_profile_d">«Авто»: Hy-MT3, если в имени модели есть «hy-mt», иначе универсальный (JSON)</div></div>
           <div class="ctl"><select id="profile" class="field"></select></div>
         </div>
         <div class="setting">
-          <div><div class="t"><label for="concurrency">Параллельные запросы</label><button class="help" type="button" aria-controls="more-concurrency">?</button></div>
-            <div class="d">2 — баланс; 4 — быстрее для длинных страниц</div></div>
+          <div><div class="t"><label for="concurrency" data-i18n="o_concurrency">Параллельные запросы</label><button class="help" type="button" aria-controls="more-concurrency">?</button></div>
+            <div class="d" data-i18n="o_concurrency_d">2 — баланс; 4 — быстрее для длинных страниц</div></div>
           <div class="ctl"><select id="concurrency" class="field">
             <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option>
           </select></div>
         </div>
-        <div id="more-concurrency" class="more" hidden>Hy-MT3 7B на RTX 4080: 1 запрос — 65 токенов/с, 2 — 110, 4 — 140.
+        <div id="more-concurrency" class="more" hidden data-i18n="o_more_concurrency">Hy-MT3 7B на RTX 4080: 1 запрос — 65 токенов/с, 2 — 110, 4 — 140.
           Работает, если в LM Studio разрешено несколько запросов сразу (параметр модели Max Concurrent Predictions); иначе
           запросы ждут друг друга. Контекст модели делится между запросами, поэтому при 3–4 пачки автоматически меньше,
           а видимая часть экрана появляется чуть медленнее.</div>
         <div class="setting">
-          <div><div class="t"><label for="batch-tokens">Размер пачки, токенов</label><button class="help" type="button" aria-controls="batch-hint">?</button></div>
-            <div class="d">Пусто — из профиля модели</div></div>
-          <div class="ctl"><input id="batch-tokens" class="field" type="number" min="200" step="100" placeholder="из профиля"></div>
+          <div><div class="t"><label for="batch-tokens" data-i18n="o_batch_tokens">Размер пачки, токенов</label><button class="help" type="button" aria-controls="batch-hint">?</button></div>
+            <div class="d" data-i18n="o_batch_tokens_d">Пусто — из профиля модели</div></div>
+          <div class="ctl"><input id="batch-tokens" class="field" type="number" min="200" step="100" placeholder="из профиля" data-i18n-placeholder="o_batch_tokens_placeholder"></div>
         </div>
         <div id="batch-hint" class="more" hidden></div>
         <div class="setting">
-          <div><div class="t"><label for="cache-enabled">Кэш переводов</label></div>
-            <div class="d">Повторно открытые страницы — без запросов к модели; до 50 МБ, старое удаляется</div></div>
+          <div><div class="t"><label for="cache-enabled" data-i18n="o_cache_enabled">Кэш переводов</label></div>
+            <div class="d" data-i18n="o_cache_enabled_d">Повторно открытые страницы — без запросов к модели; до 50 МБ, старое удаляется</div></div>
           <div class="ctl"><span class="switch"><input id="cache-enabled" type="checkbox"><span></span></span></div>
         </div>
         <div class="setting">
           <div class="d" id="cache-info">…</div>
-          <div class="ctl"><button id="cache-clear" class="btn small" type="button">Очистить кэш</button></div>
+          <div class="ctl"><button id="cache-clear" class="btn small" type="button" data-i18n="o_cache_clear">Очистить кэш</button></div>
         </div>
       </div>
     </section>
   </main>
 </div>
 
-<div id="saved" role="status" hidden>Сохранено</div>
+<div id="saved" role="status" hidden data-i18n="o_saved">Сохранено</div>
 
 <script type="module" src="options.js"></script>
 </body>

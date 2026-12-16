@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "Metaphrast",
+  "name": "__MSG_extName__",
+  "default_locale": "en",
   "version": "0.1.0",
-  "description": "Перевод страниц локальной моделью: LM Studio, Ollama и другие серверы с API OpenAI. Тексты не уходят в облако.",
+  "description": "__MSG_extDescription__",
   "homepage_url": "https://github.com/ksafanorvius-eng/metaphrast",
   "icons": {
     "16": "icons/icon-16.png",
@@ -23,19 +24,19 @@
   "commands": {
     "translate-page": {
       "suggested_key": { "default": "Alt+T" },
-      "description": "Перевести страницу / показать оригинал"
+      "description": "__MSG_cmdTranslatePage__"
     },
     "translate-input": {
       "suggested_key": { "default": "Alt+I" },
-      "description": "Перевести текст в поле ввода"
+      "description": "__MSG_cmdTranslateInput__"
     },
     "open-assistant": {
       "suggested_key": { "default": "Alt+Q" },
-      "description": "Открыть помощника (боковая панель)"
+      "description": "__MSG_cmdOpenAssistant__"
     },
     "toggle-learning": {
       "suggested_key": { "default": "Alt+L" },
-      "description": "Режим изучения: клик по слову — разбор"
+      "description": "__MSG_cmdToggleLearning__"
     }
   }
 }

@@ -3,7 +3,6 @@
  * контекста у модели на самом деле. Профиль знает типичный контекст, а сервер — настоящий: у Ollama по
  * умолчанию 4096, и помощник с контекстом из профиля (8192) получал бы ошибку на каждый запрос.
  */
-import type { LlmError } from './llm-client';
 import type { ModelProfile } from './profiles';
 import type { ModelInfo } from './types';
 
@@ -156,59 +155,3 @@ export async function acceptsRequests(baseUrl: string, options: ProbeOptions = {
   }
 }
 
-const SERVER_NAMES: Record<ServerKind, string> = {
-  lmstudio: 'LM Studio',
-  ollama: 'Ollama',
-  llamacpp: 'llama.cpp',
-  other: 'Сервер',
-};
-
-export function serverName(kind: ServerKind): string {
-  return SERVER_NAMES[kind];
-}
-
-/** Текст 403 у Ollama: что вписать, чтобы он пускал расширение. */
-export function ollamaOriginsHint(extensionOrigin: string): string {
-  return (
-    'Ollama не принимает запросы расширения (ошибка 403). Задайте переменную окружения ' +
-    `OLLAMA_ORIGINS=${extensionOrigin} и перезапустите Ollama.`
-  );
-}
-
-/**
- * Текст ошибки для пользователя с подсказкой для его сервера. Сообщения ядра написаны под LM Studio
- * (сервер по умолчанию); для остальных серверов подсказка своя.
- */
-export function serverErrorText(err: LlmError, kind: ServerKind, baseUrl: string, extensionOrigin = ''): string {
-  if (kind === 'lmstudio') return err.message;
-  const name = SERVER_NAMES[kind];
-  switch (err.kind) {
-    case 'network':
-      if (kind === 'ollama') return `Ollama не отвечает (${baseUrl}): запустите Ollama и проверьте адрес в настройках.`;
-      if (kind === 'llamacpp') return `llama.cpp не отвечает (${baseUrl}): запустите llama-server и проверьте адрес и порт в настройках.`;
-      return `Сервер не отвечает (${baseUrl}): запустите его и проверьте адрес в настройках.`;
-    case 'context': {
-      const detail = /\(([^()]*)\)\s*$/.exec(err.message)?.[1];
-      const hint =
-        kind === 'ollama'
-          ? 'Текст не помещается в контекст модели: у Ollama по умолчанию всего 4096 токенов. Создайте модель с ' +
-            '«PARAMETER num_ctx 16384» в Modelfile (см. README) или задайте переменную OLLAMA_CONTEXT_LENGTH=16384 ' +
-            'и перезапустите Ollama; либо уменьшите размер пачки или число параллельных запросов в настройках.'
-          : kind === 'llamacpp'
-            ? 'Текст не помещается в контекст модели: увеличьте -c при запуске llama-server (контекст делится между ' +
-              'слотами -np), уменьшите размер пачки или число параллельных запросов в настройках.'
-            : 'Текст не помещается в контекст модели: увеличьте контекст модели на сервере, уменьшите размер пачки ' +
-              'или число параллельных запросов в настройках.';
-      return detail ? `${hint} (${detail})` : hint;
-    }
-    case 'no-models':
-      return kind === 'ollama'
-        ? 'Ollama работает, но моделей нет: скачайте или создайте модель (ollama pull, ollama create — см. README).'
-        : `${name} работает, но модели не загружены.`;
-    case 'http':
-      if (kind === 'ollama' && err.status === 403 && extensionOrigin) return ollamaOriginsHint(extensionOrigin);
-      return err.message;
-    default:
-      return err.message;
-  }
-}

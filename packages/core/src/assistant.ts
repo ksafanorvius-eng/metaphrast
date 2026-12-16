@@ -54,8 +54,11 @@ export type Complete = (messages: ChatMessage[], maxTokens: number, onText?: (te
 export interface AssistantCallbacks {
   /** Ответ по мере генерации (только итоговый запрос, без промежуточных пересказов частей). */
   onText?: (textSoFar: string) => void;
-  /** Что сейчас делается — для строки состояния: «Читаю часть 2 из 5». */
-  onStage?: (stage: string) => void;
+  /**
+   * Что сейчас делается — для строки состояния: «Читаю часть 2 из 5». stage — русский текст ядра,
+   * info — код этапа и счётчики, чтобы показать его на языке интерфейса (ROADMAP шаг 11).
+   */
+  onStage?: (stage: string, info: AssistantStage) => void;
   /**
    * Перевод вопроса на язык страницы. Нужен, когда текст не помещается и части выбираются по словам:
    * у русского вопроса к английскому тексту общих слов нет («Фенник» и «Fennick»).
@@ -332,7 +335,24 @@ export function textBeforeSelection(paragraphs: readonly string[], focus: number
 // ---------- Выполнение ----------
 
 /** Нет текста — задавать модели нечего. */
-export class AssistantInputError extends Error {}
+/** Этап работы помощника: ищет места в тексте, читает части, сводит пересказы частей, пишет ответ. */
+export type AssistantStage =
+  | { code: 'search' }
+  | { code: 'read-parts'; done: number; total: number }
+  | { code: 'merge-parts'; done: number; total: number }
+  | { code: 'write' };
+
+export type AssistantInputErrorCode = 'no-selection' | 'no-question' | 'no-text';
+
+/** Задание нельзя выполнить: нет выделения, вопроса или текста; message — русский текст ядра. */
+export class AssistantInputError extends Error {
+  readonly code: AssistantInputErrorCode;
+
+  constructor(code: AssistantInputErrorCode, message: string) {
+    super(message);
+    this.code = code;
+  }
+}
 
 function joinText(paragraphs: readonly string[]): string {
   return paragraphs.join('\n\n');
@@ -345,9 +365,9 @@ function joinText(paragraphs: readonly string[]): string {
 export async function runAssistant(input: AssistantInput, limits: AssistantLimits, complete: Complete, callbacks: AssistantCallbacks = {}): Promise<string> {
   const paragraphs = input.paragraphs.map((p) => p.replace(/\s+/g, ' ').trim()).filter(Boolean);
   const fragment = input.fragment?.trim() ?? '';
-  if ((input.task === 'explain' || input.task === 'who') && !fragment) throw new AssistantInputError('Выделите текст на странице.');
-  if (input.task === 'question' && !input.question?.trim()) throw new AssistantInputError('Напишите вопрос.');
-  if (paragraphs.length === 0 && !fragment) throw new AssistantInputError('На странице нет текста.');
+  if ((input.task === 'explain' || input.task === 'who') && !fragment) throw new AssistantInputError('no-selection', 'Выделите текст на странице.');
+  if (input.task === 'question' && !input.question?.trim()) throw new AssistantInputError('no-question', 'Напишите вопрос.');
+  if (paragraphs.length === 0 && !fragment) throw new AssistantInputError('no-text', 'На странице нет текста.');
 
   const answerTokens = ANSWER_TOKENS[limits.length];
   const budget = Math.max(200, limits.textTokens);
@@ -361,7 +381,7 @@ export async function runAssistant(input: AssistantInput, limits: AssistantLimit
     case 'question': {
       let query = input.question ?? '';
       if (tokensOf(paragraphs) > budget && callbacks.translateQuery) {
-        callbacks.onStage?.('Ищу нужные места в тексте');
+        callbacks.onStage?.('Ищу нужные места в тексте', { code: 'search' });
         try {
           query = `${query}\n${await callbacks.translateQuery(query)}`;
         } catch {
@@ -397,7 +417,10 @@ async function summarize(
     const summaries: string[] = new Array<string>(chunks.length).fill('');
     let done = 0;
     const stage = () =>
-      callbacks.onStage?.(level === 0 ? `Читаю текст по частям: ${done} из ${chunks.length}` : `Свожу пересказы частей: ${done} из ${chunks.length}`);
+      callbacks.onStage?.(
+        level === 0 ? `Читаю текст по частям: ${done} из ${chunks.length}` : `Свожу пересказы частей: ${done} из ${chunks.length}`,
+        { code: level === 0 ? 'read-parts' : 'merge-parts', done, total: chunks.length },
+      );
     stage();
     const summarizePart = async (i: number): Promise<void> => {
       const instruction =
@@ -416,7 +439,7 @@ async function summarize(
     await Promise.all(Array.from({ length: Math.max(1, Math.min(limits.parallel ?? 1, chunks.length)) }, worker));
     texts = summaries.map((s, i) => `Part ${i + 1}: ${s}`);
   }
-  callbacks.onStage?.('Пишу пересказ');
+  callbacks.onStage?.('Пишу пересказ', { code: 'write' });
   const instruction = byParts
     ? `These are summaries of consecutive parts of one text. Write one summary of the whole text; do not mention the parts. ${taskInstruction(input, limits.length)}`
     : taskInstruction(input, limits.length);

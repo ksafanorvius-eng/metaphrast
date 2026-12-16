@@ -11,10 +11,7 @@ import {
   listModels,
   lookupCached,
   normalizeLangCode,
-  ollamaOriginsHint,
   resolveProfile,
-  serverErrorText,
-  serverName,
   termsSignature,
   termsSourceText,
   translateAndStore,
@@ -30,6 +27,8 @@ import { BUILD_ID } from '../shared/build';
 import { attachPanelPort, preparePending, type AssistantDeps } from './assistant';
 import { dictionaryInfo } from './dictionaries';
 import { ensureOriginRule, extensionOrigin, knownServerKind, serverInfo } from './server-access';
+import { llmErrorText, serverLabel } from '../shared/error-text';
+import { initI18n, t } from '../shared/i18n';
 import { learnCancel, learnDisconnect, learnLookup, rubyRequest, type LearnDeps } from './learn';
 import { getGlossaryDraft, glossaryForSite, saveGlossaryDraft } from '../shared/glossary-storage';
 import {
@@ -72,12 +71,16 @@ import type { ConnectionStatus, SubtitleStatus, TranslationProgress } from '../s
 
 const LOG = '[Metaphrast]';
 
+/** Язык интерфейса из настроек: тексты ошибок и меню (service worker не поддерживает await на верхнем уровне). */
+let i18nReady = initI18n();
+
 /** Сервер последнего обращения — для подсказок в тексте ошибок (у Ollama и llama.cpp они свои). */
 let lastServerUrl = '';
 
 function errorText(err: unknown): string {
-  if (!(err instanceof LlmError)) return `Неизвестная ошибка: ${String(err)}`;
-  return lastServerUrl ? serverErrorText(err, knownServerKind(lastServerUrl), lastServerUrl, extensionOrigin()) : err.message;
+  if (!(err instanceof LlmError)) return t('common_unknown_error', String(err));
+  const kind = lastServerUrl ? knownServerKind(lastServerUrl) : 'lmstudio';
+  return llmErrorText(err, kind, lastServerUrl, extensionOrigin());
 }
 
 // ---------- Модели ----------
@@ -116,11 +119,11 @@ interface Backend {
 /** Адрес и модель для перевода по текущим настройкам; бросает LlmError. */
 async function resolveBackend(settings: Settings, fresh = false): Promise<Backend> {
   const serverUrl = normalizeServerUrl(settings.serverUrl);
-  if (serverUrl === null) throw new LlmError('bad-response', 'Некорректный адрес сервера. Пример: http://localhost:1234/v1');
+  if (serverUrl === null) throw new LlmError('bad-response', t('o_bad_url'), undefined, 'bad-url');
   lastServerUrl = serverUrl;
   await ensureOriginRule(serverUrl);
   const model = pickModel(await getModels(serverUrl, fresh), settings.model);
-  if (model === null) throw new LlmError('no-models', 'Сервер работает, но модели не загружены.');
+  if (model === null) throw new LlmError('no-models', t('e_no_models', serverLabel(knownServerKind(serverUrl))));
   return { serverUrl, model };
 }
 
@@ -133,7 +136,7 @@ async function buildStatus(rawUrl: string, savedModel: string): Promise<Connecti
       connected: false,
       models: [],
       model: null,
-      error: 'Некорректный адрес сервера. Пример: http://localhost:1234/v1',
+      error: t('o_bad_url'),
     };
   }
   lastServerUrl = serverUrl;
@@ -145,7 +148,7 @@ async function buildStatus(rawUrl: string, savedModel: string): Promise<Connecti
     // Список моделей — GET, его Ollama отдаёт и расширению; перевод — POST, его Ollama может не пустить.
     if (!(await acceptsRequests(serverUrl))) {
       const error =
-        kind === 'ollama' ? ollamaOriginsHint(extensionOrigin()) : `${serverName(kind)} отклоняет запросы расширения (ошибка 403).`;
+        kind === 'ollama' ? t('e_ollama_origins', extensionOrigin()) : t('e_rejected', serverLabel(kind));
       return { serverUrl, connected: false, models: [], model: null, error, server: kind };
     }
     return { serverUrl, connected: true, models, model, error: null, server: kind };
@@ -196,7 +199,7 @@ async function ensureInjected(tabId: number, frameId = 0): Promise<string | null
     return null;
   } catch (err) {
     console.warn(LOG, 'Не удалось внедрить content script:', err);
-    return 'Эту страницу нельзя перевести (служебная страница Chrome, Web Store или PDF).';
+    return t('w_cannot_translate');
   }
 }
 
@@ -234,7 +237,7 @@ async function startTranslation(tabId: number): Promise<ProgressMessage> {
     return progressReply(progress);
   } catch (err) {
     console.error(LOG, err);
-    return progressReply(null, `Страница не ответила: ${String(err)}`);
+    return progressReply(null, t('w_page_no_reply', String(err)));
   }
 }
 
@@ -258,7 +261,7 @@ async function translateInput(tabId: number): Promise<ProgressMessage> {
     return progressReply(progress);
   } catch (err) {
     console.error(LOG, err);
-    return progressReply(null, `Страница не ответила: ${String(err)}`);
+    return progressReply(null, t('w_page_no_reply', String(err)));
   }
 }
 
@@ -312,6 +315,10 @@ chrome.permissions.onRemoved.addListener(() => void syncRegistrations().catch(lo
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'sync' && ('hoverEnabled' in changes || 'youtubeAuto' in changes)) {
     void syncRegistrations().catch(logRegistrationError);
+  }
+  if (area === 'sync' && 'uiLanguage' in changes) {
+    i18nReady = initI18n();
+    void createMenus();
   }
 });
 
@@ -402,8 +409,6 @@ async function embedsBeforeInjection(tabId: number, reply: ProgressMessage): Pro
   return { ...reply, progress };
 }
 
-const NO_EMBED_ACCESS =
-  'Нет доступа к встроенному видео YouTube. Нажмите кнопку ещё раз и разрешите доступ к youtube-nocookie.com в окне Chrome.';
 
 /**
  * Включить или убрать перевод субтитров во вкладке (кнопка в popup). Плеер на самой странице (youtube.com)
@@ -438,18 +443,18 @@ async function subtitles(tabId: number, action: 'start' | 'stop'): Promise<Progr
     const page = await sendToTab(tabId, { type: 'lmt-get-progress' });
     if (page.subtitles?.available || !page.videoFrames) return progressReply(await sendToTab(tabId, command));
     const frames = await playerFrames(tabId);
-    if (frames.length === 0) return progressReply(page, NO_EMBED_ACCESS);
+    if (frames.length === 0) return progressReply(page, t('w_no_embed_access'));
     let subtitlesStatus: SubtitleStatus | undefined;
     for (const frameId of frames) {
       const frameError = await ensureInjected(tabId, frameId);
       if (frameError) continue;
       subtitlesStatus ??= (await sendToTab(tabId, command, frameId)).subtitles;
     }
-    if (!subtitlesStatus) return progressReply(page, NO_EMBED_ACCESS);
+    if (!subtitlesStatus) return progressReply(page, t('w_no_embed_access'));
     return progressReply({ ...page, subtitles: subtitlesStatus });
   } catch (err) {
     console.error(LOG, err);
-    return progressReply(null, `Страница не ответила: ${String(err)}`);
+    return progressReply(null, t('w_page_no_reply', String(err)));
   }
 }
 
@@ -457,7 +462,7 @@ async function subtitles(tabId: number, action: 'start' | 'stop'): Promise<Progr
 async function injectHook(port: chrome.runtime.Port, requestId: number): Promise<void> {
   const tabId = port.sender?.tab?.id;
   let error: string | null = null;
-  if (tabId === undefined) error = 'Неизвестная вкладка.';
+  if (tabId === undefined) error = t('w_unknown_tab');
   else {
     try {
       await chrome.scripting.executeScript({ target: { tabId, frameIds: [port.sender?.frameId ?? 0] }, files: ['youtube-hook.js'], world: 'MAIN' });
@@ -534,7 +539,7 @@ async function translateSelection(tabId: number, selectionText?: string): Promis
     return progressReply(progress);
   } catch (err) {
     console.error(LOG, err);
-    return progressReply(null, `Страница не ответила: ${String(err)}`);
+    return progressReply(null, t('w_page_no_reply', String(err)));
   }
 }
 
@@ -625,12 +630,12 @@ async function findTerms(tabId: number): Promise<TermsStatusMessage> {
   try {
     page = (await chrome.tabs.sendMessage(tabId, { type: 'lmt-collect-text', targetLang: settings.targetLang } satisfies ContentCommand)) as PageText;
   } catch (err) {
-    return termsError(tabId, `Страница не ответила: ${String(err)}`);
+    return termsError(tabId, t('w_page_no_reply', String(err)));
   }
   const site = siteOf(page.url);
-  if (!site) return termsError(tabId, 'Глоссарий сайта можно составить только для страниц http и https.');
+  if (!site) return termsError(tabId, t('w_terms_http_only'));
   const text = termsSourceText(page.paragraphs);
-  if (!text) return termsError(tabId, 'На странице нет текста для перевода.');
+  if (!text) return termsError(tabId, t('w_no_text'));
 
   const job: TermsJob = { state: 'running', site, done: 0, total: 0, found: 0, error: null };
   termsJobs.set(tabId, job);
@@ -679,7 +684,7 @@ async function cacheInfo(): Promise<CacheInfoMessage> {
     return { type: 'cache-info', bytes, entries, error: null };
   } catch (err) {
     console.error(LOG, err);
-    return { type: 'cache-info', bytes: 0, entries: 0, error: `Кэш недоступен: ${String(err)}` };
+    return { type: 'cache-info', bytes: 0, entries: 0, error: t('w_cache_unavailable', String(err)) };
   }
 }
 
@@ -992,7 +997,7 @@ async function learnMore(port: chrome.runtime.Port, requestId: number, word: str
       // вкладку закрыли
     }
   };
-  if (tab?.id === undefined) return reply('Нет вкладки.');
+  if (tab?.id === undefined) return reply(t('w_no_tab'));
   const opened = chrome.sidePanel.open({ tabId: tab.id }).then(
     () => true,
     () => false,
@@ -1002,7 +1007,7 @@ async function learnMore(port: chrome.runtime.Port, requestId: number, word: str
   } catch (err) {
     console.warn(LOG, 'Помощник:', err);
   }
-  reply((await opened) ? null : 'Откройте панель помощника (Alt+Q) — объяснение появится там.');
+  reply((await opened) ? null : t('w_open_panel'));
 }
 
 // ---------- Боковая панель-помощник (ROADMAP шаг 6) ----------
@@ -1035,14 +1040,20 @@ const MENU_SELECTION = 'lmt-translate-selection';
 const MENU_EXPLAIN = 'lmt-assistant-explain';
 const MENU_WHO = 'lmt-assistant-who';
 
+/** Пункты контекстного меню на языке интерфейса (при установке и при смене языка в настройках). */
+async function createMenus(): Promise<void> {
+  await i18nReady;
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({ id: MENU_PAGE, title: t('w_menu_page'), contexts: ['page'] });
+    chrome.contextMenus.create({ id: MENU_SELECTION, title: t('w_menu_selection'), contexts: ['selection'] });
+    chrome.contextMenus.create({ id: MENU_EXPLAIN, title: t('w_menu_explain'), contexts: ['selection'] });
+    chrome.contextMenus.create({ id: MENU_WHO, title: t('w_menu_who'), contexts: ['selection'] });
+  });
+}
+
 chrome.runtime.onInstalled.addListener(() => {
   void syncRegistrations().catch(logRegistrationError);
-  chrome.contextMenus.removeAll(() => {
-    chrome.contextMenus.create({ id: MENU_PAGE, title: 'Перевести страницу', contexts: ['page'] });
-    chrome.contextMenus.create({ id: MENU_SELECTION, title: 'Перевести выделенное', contexts: ['selection'] });
-    chrome.contextMenus.create({ id: MENU_EXPLAIN, title: 'Объяснить (помощник)', contexts: ['selection'] });
-    chrome.contextMenus.create({ id: MENU_WHO, title: 'Кто это / что это? (помощник)', contexts: ['selection'] });
-  });
+  void createMenus();
 });
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {

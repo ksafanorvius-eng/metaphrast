@@ -1,4 +1,5 @@
 import { isStyleId, type AnswerLength, type ProfileId, type StyleId } from '@metaphrast/core';
+import { defaultTargetLang, type UiLanguageSetting } from './i18n';
 
 /** Настройки пользователя в chrome.storage.sync. */
 export interface Settings {
@@ -56,6 +57,8 @@ export interface Settings {
   presetGlossary: boolean;
   /** Оригинал в скобках рядом с переведёнными названиями кнопок и меню: «Настройки (Settings)». */
   labelHints: boolean;
+  /** Язык интерфейса (ROADMAP шаг 11): auto — по языку браузера. */
+  uiLanguage: UiLanguageSetting;
 }
 
 /** Клавиша-модификатор для наведения — значения KeyboardEvent.key. */
@@ -106,6 +109,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   presetGlossary: true,
   // Курсы и справка ссылаются на кнопки английского интерфейса: без оригинала их не найти на экране.
   labelHints: true,
+  uiLanguage: 'auto',
 };
 
 /** Язык для встроенного глоссария: язык перевода, если глоссарий включён, иначе null. */
@@ -180,7 +184,8 @@ export function normalizeServerUrl(input: string): string | null {
 
 export async function getSettings(): Promise<Settings> {
   const stored = await chrome.storage.sync.get(Object.keys(DEFAULT_SETTINGS));
-  return { ...DEFAULT_SETTINGS, ...(stored as Partial<Settings>) };
+  // Язык перевода, пока его не выбирали, — язык браузера (у русского браузера — русский, как раньше).
+  return { ...DEFAULT_SETTINGS, targetLang: defaultTargetLang(), ...(stored as Partial<Settings>) };
 }
 
 // ---------- Сайты ----------

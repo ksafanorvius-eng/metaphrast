@@ -6,7 +6,7 @@
  * в этом предложении, само предложение; и выбирает номер значения, подходящего к предложению.
  */
 import { markedPinyin, markTone, rankZhEntries, zhWordAt } from './learn-chinese';
-import { FORM_INFO, type FormId } from './learn-deinflect';
+import { formInfo, type FormId, type LabelLang } from './learn-deinflect';
 import type { JaDictionary, JaEntry, ZhDictionary } from './learn-dict';
 import { deinflect } from './learn-deinflect';
 import { alignReading, entriesFor, jaWordAt, matchSpans, readingFor, type JaMatch, type RubySpan } from './learn-japanese';
@@ -39,7 +39,7 @@ export interface WordInfo {
   lemmaRuby: RubySpan[];
   /** Грамматика: формы от словарной к той, что на странице. */
   grammar: { form: FormId; text: string }[];
-  /** Части речи по-русски. */
+  /** Части речи на языке подписей (по умолчанию по-русски). */
   pos: string[];
   /** Значения из словаря (по-английски) — модель выбирает номер подходящего. */
   senses: WordSense[];
@@ -117,14 +117,52 @@ const POS_RU: Record<string, string> = {
   cop: 'связка',
 };
 
-export function posName(code: string): string {
-  if (POS_RU[code]) return POS_RU[code]!;
-  if (code.startsWith('v5')) return 'глагол (годан)';
+/** Части речи JMdict по-английски (ROADMAP шаг 11). */
+const POS_EN: Record<string, string> = {
+  n: 'noun',
+  pn: 'pronoun',
+  'n-suf': 'suffix',
+  'n-pref': 'prefix',
+  suf: 'suffix',
+  pref: 'prefix',
+  ctr: 'counter',
+  num: 'numeral',
+  v1: 'verb (ichidan)',
+  'v1-s': 'verb (ichidan)',
+  vk: 'verb 来る',
+  'vs-i': 'verb する',
+  'vs-s': 'verb ending in する',
+  vs: 'verb with する',
+  vt: 'transitive',
+  vi: 'intransitive',
+  'adj-i': 'い-adjective',
+  'adj-ix': 'adjective いい/よい',
+  'adj-na': 'な-adjective',
+  'adj-no': 'modifier with の',
+  'adj-pn': 'pre-noun adjectival',
+  'adj-t': 'たる-adjective',
+  'adj-f': 'modifier',
+  adv: 'adverb',
+  'adv-to': 'adverb with と',
+  prt: 'particle',
+  conj: 'conjunction',
+  int: 'interjection',
+  exp: 'expression',
+  'aux-v': 'auxiliary verb',
+  aux: 'auxiliary',
+  'aux-adj': 'auxiliary adjective',
+  cop: 'copula',
+};
+
+export function posName(code: string, lang: LabelLang = 'ru'): string {
+  const table = lang === 'en' ? POS_EN : POS_RU;
+  if (table[code]) return table[code]!;
+  if (code.startsWith('v5')) return lang === 'en' ? 'verb (godan)' : 'глагол (годан)';
   return code;
 }
 
-function posLabel(codes: readonly string[]): string {
-  return [...new Set(codes.map(posName))].join(', ');
+function posLabel(codes: readonly string[], lang: LabelLang): string {
+  return [...new Set(codes.map((code) => posName(code, lang)))].join(', ');
 }
 
 /** Чтения над иероглифами слова: 掻く / かく → [掻: か]. */
@@ -142,15 +180,15 @@ function piecesToSpans(pieces: readonly { text: string; reading?: string }[]): R
   return spans;
 }
 
-/** Разбор японского слова в позиции offset абзаца. */
-export function analyzeJapanese(dict: JaDictionary, text: string, offset: number): WordInfo | null {
+/** Разбор японского слова в позиции offset абзаца; labels — язык подписей (части речи, формы). */
+export function analyzeJapanese(dict: JaDictionary, text: string, offset: number, labels: LabelLang = 'ru'): WordInfo | null {
   const match = jaWordAt(dict, text, offset);
   if (!match) return null;
   const entry = match.entries[0]!;
   // Нашлось по написанию иероглифами — чтение из словаря; по кане — словарная форма и есть чтение.
   const kanjiForm = entry.kanji.find((k) => k.text === match.base);
   const reading = kanjiForm ? readingFor(entry, kanjiForm.text) : null;
-  const sense = (s: JaEntry['senses'][number]) => ({ label: posLabel(s.pos.filter((p) => p !== 'vt' && p !== 'vi')), glosses: s.glosses.slice(0, MAX_GLOSSES) });
+  const sense = (s: JaEntry['senses'][number]) => ({ label: posLabel(s.pos.filter((p) => p !== 'vt' && p !== 'vi'), labels), glosses: s.glosses.slice(0, MAX_GLOSSES) });
   // Каной записано слово с омонимами (かき — 柿, 垣, 書く, 掻く…): значения нескольких статей, у каждого — своё слово.
   const homonyms = kanjiForm ? [] : kanaHomonyms(dict, match);
   const senses: WordSense[] =
@@ -174,9 +212,9 @@ export function analyzeJapanese(dict: JaDictionary, text: string, offset: number
     lemmaRuby: reading ? piecesToSpans(alignReading(match.base, reading)) : [],
     ruby: matchSpans(match).map((s) => ({ ...s, start: s.start - match.start, end: s.end - match.start })),
     // Формы хранятся от внешней к внутренней; показываем от словарной формы к той, что на странице.
-    grammar: [...match.forms].reverse().map((form) => ({ form, text: FORM_INFO[form] })),
+    grammar: [...match.forms].reverse().map((form) => ({ form, text: formInfo(form, labels) })),
     // У омонимов каной часть речи — у каждого значения своя.
-    pos: homonyms.length > 1 ? [] : [...new Set(entry.senses.flatMap((s) => s.pos).filter((p) => p !== 'vt' && p !== 'vi'))].map(posName),
+    pos: homonyms.length > 1 ? [] : [...new Set(entry.senses.flatMap((s) => s.pos).filter((p) => p !== 'vt' && p !== 'vi'))].map((code) => posName(code, labels)),
     senses,
     entryId: `ja:${entry.id}`,
     source: dict.header.attribution,

@@ -17,6 +17,7 @@ import {
   translateBatch,
   visibleSoFar,
   type AssistantInput,
+  type AssistantStage,
   type AssistantTask,
   type ChatMessage,
   type ServerContext,
@@ -33,6 +34,7 @@ import {
   type WorkerToPanel,
 } from '../shared/messages';
 import { clampConcurrency, getSettings, isAnswerLength, type Settings } from '../shared/settings';
+import { t } from '../shared/i18n';
 
 const LOG = '[Metaphrast]';
 
@@ -47,9 +49,27 @@ export interface AssistantDeps {
   errorText(err: unknown): string;
 }
 
-export const NO_ACCESS =
-  'Помощник не может прочитать эту страницу. Если это обычный сайт, нажмите на нём Alt+Q или значок расширения — ' +
-  'Chrome даст доступ к странице. Служебные страницы Chrome и PDF помощник не читает.';
+export const noAccessText = (): string => t('w_assistant_no_access');
+
+/** Этап помощника на языке интерфейса. */
+function stageText(stage: AssistantStage): string {
+  switch (stage.code) {
+    case 'search':
+      return t('a_stage_search');
+    case 'read-parts':
+      return t('a_stage_read', stage.done, stage.total);
+    case 'merge-parts':
+      return t('a_stage_merge', stage.done, stage.total);
+    case 'write':
+      return t('a_stage_write');
+  }
+}
+
+function inputErrorText(err: AssistantInputError): string {
+  if (err.code === 'no-selection') return t('a_no_selection');
+  if (err.code === 'no-question') return t('a_no_question');
+  return t('a_no_text');
+}
 
 /** Задача панели: её запросы в очереди и как их прервать. */
 interface Job {
@@ -59,7 +79,7 @@ interface Job {
   rejects: Set<(err: unknown) => void>;
 }
 
-const aborted = (): LlmError => new LlmError('aborted', 'Остановлено.');
+const aborted = (): LlmError => new LlmError('aborted', t('e_stopped'), undefined, 'aborted', ['stopped']);
 
 function cancelJob(job: Job, queue: AssistantDeps['queue']): void {
   job.cancelled = true;
@@ -151,11 +171,11 @@ async function ask(port: chrome.runtime.Port, message: PanelAskMessage, jobs: Ma
     deps.queue.setConcurrency(concurrency);
     const length = isAnswerLength(message.length) ? message.length : settings.assistantLength;
 
-    post({ type: 'panel-stage', requestId: message.requestId, stage: 'Читаю страницу' });
+    post({ type: 'panel-stage', requestId: message.requestId, stage: t('w_reading_page') });
     const context = message.context ?? (await collectContext(message.tabId, modeFor(message.task), deps));
     if (job.cancelled) throw aborted();
     if (!context) {
-      post({ type: 'panel-done', requestId: message.requestId, text: '', error: NO_ACCESS, noAccess: true, model });
+      post({ type: 'panel-done', requestId: message.requestId, text: '', error: noAccessText(), noAccess: true, model });
       return;
     }
     const input = assistantInput(message, context, settings.targetLang);
@@ -206,13 +226,13 @@ async function ask(port: chrome.runtime.Port, message: PanelAskMessage, jobs: Ma
       complete,
       {
         onText: (soFar) => post({ type: 'panel-text', requestId: message.requestId, text: soFar }),
-        onStage: (stage) => post({ type: 'panel-stage', requestId: message.requestId, stage }),
+        onStage: (_stage, info) => post({ type: 'panel-stage', requestId: message.requestId, stage: stageText(info) }),
         translateQuery,
       },
     );
     post({ type: 'panel-done', requestId: message.requestId, text, error: null, model, title: context.title });
   } catch (err) {
-    const error = err instanceof AssistantInputError ? err.message : job.cancelled ? 'Остановлено.' : deps.errorText(err);
+    const error = err instanceof AssistantInputError ? inputErrorText(err) : job.cancelled ? t('e_stopped') : deps.errorText(err);
     if (!(err instanceof LlmError) && !(err instanceof AssistantInputError)) console.error(LOG, err);
     post({ type: 'panel-done', requestId: message.requestId, text: '', error, model });
   } finally {
@@ -248,7 +268,7 @@ export async function preparePending(tabId: number, task: AssistantTask, selecti
     task,
     fragment,
     context,
-    error: context ? null : NO_ACCESS,
+    error: context ? null : noAccessText(),
     at: Date.now(),
   };
   await chrome.storage.session.set({ [PANEL_PENDING_KEY]: pending });

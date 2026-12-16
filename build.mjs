@@ -1,6 +1,6 @@
 // Сборка расширения в dist/. Запуск: node build.mjs [--watch]
 import * as esbuild from 'esbuild';
-import { copyFile, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { watch as fsWatch } from 'node:fs';
 
 const watch = process.argv.includes('--watch');
@@ -53,7 +53,12 @@ async function writeUiCss() {
 
 async function copyStatic() {
   await mkdir(`${outdir}/icons`, { recursive: true });
-  await Promise.all([...staticFiles.map(([from, to]) => copyFile(from, `${outdir}/${to}`)), writeUiCss()]);
+  await Promise.all([
+    ...staticFiles.map(([from, to]) => copyFile(from, `${outdir}/${to}`)),
+    writeUiCss(),
+    // Название, описание и горячие клавиши в манифесте — на языке браузера (ROADMAP шаг 11).
+    cp('_locales', `${outdir}/_locales`, { recursive: true }),
+  ]);
 }
 
 /**

@@ -4,6 +4,7 @@
  */
 import { ankiExport, getLanguage, type VocabEntry } from '@metaphrast/core';
 import { appendRuby } from '../shared/ruby-dom';
+import { languageLabel, t } from '../shared/i18n';
 import type { ProgressMessage } from '../shared/messages';
 import { getSettings } from '../shared/settings';
 import { VOCAB_EXPORTED_KEY, VOCAB_KEY, lastExport, loadVocab, markExported, removeWord } from '../shared/vocab-storage';
@@ -34,7 +35,7 @@ export function filterWords(entries: readonly VocabEntry[], filter: WordsFilter)
 }
 
 function langName(code: string): string {
-  return getLanguage(code)?.ruName ?? code;
+  return getLanguage(code) ? languageLabel(code) : code;
 }
 
 /** Предложение с выделенным словом (без HTML: части — текстом, слово — в <b>). */
@@ -52,14 +53,14 @@ function exampleNode(sentence: string, surface: string): HTMLElement {
 /** Пустой список: как добавить слово (по шагам). learning — режим изучения во вкладке уже включён. */
 function howTo(learning: boolean): HTMLElement {
   const box = el('div', 'howto muted');
-  box.append(el('div', '', 'Слов пока нет. Как добавить слово:'));
+  box.append(el('div', '', t('s_words_empty')));
   const steps = el('ol');
   steps.append(
-    el('li', '', learning ? 'Режим изучения включён ✓' : 'Включите режим изучения — кнопка выше или Alt+L.'),
-    el('li', '', 'Кликните слово в тексте страницы — рядом со словом появится карточка разбора.'),
-    el('li', '', 'Нажмите в карточке «Сохранить».'),
+    el('li', '', learning ? t('s_words_step_on') : t('s_words_step_enable')),
+    el('li', '', t('s_words_step_click')),
+    el('li', '', t('s_words_step_save')),
   );
-  box.append(steps, el('div', '', 'Слово появится здесь, и станет доступен «Экспорт в Anki».'));
+  box.append(steps, el('div', '', t('s_words_step_done')));
   return box;
 }
 
@@ -81,7 +82,7 @@ export function renderWords(container: HTMLElement, entries: readonly VocabEntry
     head.append(el('span', 'lang', langName(entry.lang)), el('span', 'spacer'));
     const del = el('button', 'del', '×');
     del.type = 'button';
-    del.title = 'Удалить слово';
+    del.title = t('s_delete_word');
     del.addEventListener('click', () => onDelete(entry.id));
     head.append(del);
     box.append(head);
@@ -141,14 +142,14 @@ export function initWordsView(options: WordsViewOptions): { refresh(): Promise<v
     renderWords(list, shown, (id) => void removeWord(id), learning);
     const fresh = entries.filter((e) => exportedAt === null || e.updated > exportedAt).length;
     count.textContent = entries.length > 0 ? `(${entries.length})` : '';
-    summary.textContent = entries.length === 0 ? '' : `Слов: ${entries.length}${exportedAt !== null ? `, новых после экспорта: ${fresh}` : ''}`;
+    summary.textContent = entries.length === 0 ? '' : `${t('s_words_count', entries.length)}${exportedAt !== null ? t('s_words_fresh', fresh) : ''}`;
     exportAll.disabled = entries.length === 0;
     exportNew.disabled = fresh === 0 || exportedAt === null;
-    exportAll.title = entries.length === 0 ? 'Сначала сохраните слова: клик по слову на странице → «Сохранить»' : 'Файл для импорта в Anki (Файл → Импорт)';
-    exportNew.title = exportedAt === null ? 'Станет доступен после первого экспорта' : 'Слова, добавленные или дополненные после прошлого экспорта';
+    exportAll.title = entries.length === 0 ? t('s_export_all_disabled') : t('s_export_all_title');
+    exportNew.title = exportedAt === null ? t('s_export_new_disabled') : t('s_export_new_title');
     const langs = [...new Set(entries.map((e) => e.lang))].sort();
     const chosen = langSelect.value;
-    langSelect.replaceChildren(el('option', '', 'Все языки'), ...langs.map((code) => Object.assign(el('option', '', langName(code)), { value: code })));
+    langSelect.replaceChildren(el('option', '', t('s_all_languages')), ...langs.map((code) => Object.assign(el('option', '', langName(code)), { value: code })));
     (langSelect.firstElementChild as HTMLOptionElement).value = '';
     langSelect.value = langs.includes(chosen) ? chosen : '';
   };
@@ -169,7 +170,7 @@ export function initWordsView(options: WordsViewOptions): { refresh(): Promise<v
 
   const setLearning = (on: boolean | null): void => {
     learnToggle.classList.toggle('on', on === true);
-    learnToggle.textContent = on ? 'Режим изучения: вкл.' : 'Режим изучения';
+    learnToggle.textContent = on ? t('s_learn_mode_on') : t('s_learn_mode');
     if (learning !== (on === true)) {
       learning = on === true;
       if (entries.length === 0) draw();
@@ -178,7 +179,7 @@ export function initWordsView(options: WordsViewOptions): { refresh(): Promise<v
 
   const setRuby = (on: boolean): void => {
     rubyToggle.classList.toggle('on', on);
-    rubyToggle.textContent = on ? 'Чтения: вкл.' : 'Чтения';
+    rubyToggle.textContent = on ? t('s_ruby_on') : t('s_ruby');
   };
 
   const refreshLearning = async (): Promise<void> => {

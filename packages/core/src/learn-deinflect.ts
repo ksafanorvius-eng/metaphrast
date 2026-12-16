@@ -131,6 +131,62 @@ export const FORM_INFO: Readonly<Record<FormId, string>> = {
   suru: 'сочетание с する: «делать …»',
 };
 
+/** То же по-английски — для английского интерфейса расширения (ROADMAP шаг 11). */
+export const FORM_INFO_EN: Readonly<Record<FormId, string>> = {
+  negative: 'negative (-ない): “not …”',
+  zu: 'literary negative (-ず, -ずに): “not …”, “without …ing”',
+  past: 'past tense (-た)',
+  te: 'て-form: links actions (“… and”, “after …”), the base for -ている, -ください etc.',
+  polite: 'polite form (-ます)',
+  'polite-past': 'polite past (-ました)',
+  'polite-negative': 'polite negative (-ません)',
+  'polite-negative-past': 'polite negative past (-ませんでした)',
+  'polite-volitional': 'polite suggestion (-ましょう): “let’s …”',
+  potential: 'potential form: “can …”, “be able to …”',
+  passive: 'passive voice (also politeness)',
+  'passive-potential': 'passive or potential form (-られる)',
+  causative: 'causative: “make / let … do”',
+  'causative-passive': 'causative passive: “be made to …”',
+  volitional: 'volitional form: “let’s …”, “I’m going to …”',
+  ba: 'conditional (-ば): “if …”',
+  tara: 'conditional (-たら): “if / when …”',
+  tari: '-たり: listing actions (“doing things like … and …”)',
+  imperative: 'imperative (blunt)',
+  tai: 'desiderative (-たい): “want to …”',
+  stem: '-ます stem: links actions, forms compound words',
+  nagara: '-ながら: “while …”, “although …”',
+  nasai: '-なさい: gentle command',
+  sou: '-そう: “seems …”, “looks …”',
+  sugiru: '-すぎる: “too …”',
+  yasui: '-やすい: “easy to …”',
+  nikui: '-にくい: “hard to …”',
+  adverb: 'adverbial form (-く)',
+  'noun-sa': 'noun from an adjective (-さ): “…ness”',
+  'te-iru': '-ている: the action continues or its result remains',
+  'te-oku': '-ておく: do in advance, for later',
+  'te-shimau': '-てしまう: the action is completed (often with regret)',
+  'te-aru': '-てある: the result of someone’s action (done and left so)',
+  'te-iku': '-ていく: the action moves away or goes on',
+  'te-kuru': '-てくる: the action comes closer or begins',
+  'te-miru': '-てみる: try …ing',
+  'te-kureru': '-てくれる: someone does it for the speaker',
+  'te-morau': '-てもらう: receive a favour — “have someone …”',
+  'te-ageru': '-てあげる: do it for someone',
+  'te-kudasai': '-てください: request “please …”',
+  'te-hoshii': '-てほしい: “I want (someone) to …”',
+  'te-kara': '-てから: “after …”',
+  'te-mo': '-ても: “even if …”',
+  'te-wa': '-ては: “if …” (often with a prohibition)',
+  suru: 'combined with する: “to do …”',
+};
+
+/** Язык подписей в разборе слова. */
+export type LabelLang = 'ru' | 'en';
+
+export function formInfo(form: FormId, lang: LabelLang = 'ru'): string {
+  return (lang === 'en' ? FORM_INFO_EN : FORM_INFO)[form];
+}
+
 interface Rule {
   from: string;
   to: string;

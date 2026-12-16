@@ -1,5 +1,6 @@
 import { BUILD_ID } from '../shared/build';
-import { LANGUAGES, STYLES, STYLE_IDS, isStyleId, normalizeLangCode } from '@metaphrast/core';
+import { LANGUAGES, STYLE_IDS, isStyleId, normalizeLangCode } from '@metaphrast/core';
+import { applyI18n, initI18n, languageLabel, styleLabel, t } from '../shared/i18n';
 import { sendToBackground, type ProgressMessage, type TermsStatusMessage } from '../shared/messages';
 import type { SubtitleStatus } from '../shared/types';
 import {
@@ -96,16 +97,13 @@ function changeSubtitleScale(direction: 1 | -1): void {
 let youtubeVideo = false;
 let subsActive = false;
 
-const STALE_WORKER =
-  'Расширение пересобрано, но не перезагружено: service worker работает от старой сборки. ' +
-  'Нажмите ⟳ на карточке Metaphrast в chrome://extensions и обновите страницу.';
 
 /** Ошибка соединения и ошибка перевода показываются в одном блоке; приоритет — у соединения. */
 let connectionError: string | null = null;
 let translationError: string | null = null;
 let tabId: number | null = null;
 /** Название чтений по языку страницы: фуригана — японский, пиньинь — китайский. */
-let rubyName = 'Чтения';
+let rubyName = t('p_ruby');
 /** Страница японская или китайская — чтения доступны. */
 let rubyLanguage = false;
 let windowId: number | null = null;
@@ -124,15 +122,16 @@ function renderError(): void {
 function renderStatus(status: ConnectionStatus): void {
   connected = status.connected;
   dot.className = `dot ${status.connected ? 'ok' : 'fail'}`;
-  statusText.textContent = status.connected ? `Подключено: ${status.serverUrl}` : `Нет соединения: ${status.serverUrl}`;
-  statusChip.title = status.connected ? `Подключено: ${status.serverUrl}` : `Нет соединения: ${status.serverUrl}`;
+  const statusLine = status.connected ? t('p_connected', status.serverUrl) : t('p_disconnected', status.serverUrl);
+  statusText.textContent = statusLine;
+  statusChip.title = statusLine;
   connectionError = status.error;
   renderError();
 
   const hasModels = status.connected && status.models.length > 0;
   modelSelect.hidden = !hasModels;
   statusLabel.hidden = hasModels;
-  statusLabel.textContent = !status.connected ? 'нет связи' : 'нет моделей';
+  statusLabel.textContent = !status.connected ? t('p_no_link') : t('p_no_models');
   if (hasModels) {
     const current = modelSelect.value;
     const ids = status.models.map((m) => m.id);
@@ -152,7 +151,7 @@ function renderMainButton(reply: ProgressMessage['progress']): void {
   translateButton.hidden = action !== 'translate' && action !== 'show-translation';
   stopButton.hidden = action !== 'stop';
   originalButton.hidden = action !== 'show-original';
-  setLabel(translateButton, action === 'show-translation' ? 'Показать перевод' : 'Перевести страницу');
+  setLabel(translateButton, action === 'show-translation' ? t('p_show_translation') : t('p_translate_page'));
 }
 
 function renderProgress(reply: ProgressMessage): void {
@@ -211,9 +210,9 @@ async function showPageLanguage(id: number): Promise<void> {
     return;
   }
   const known = LANGUAGES.find((l) => l.code === lang);
-  if (known) pageLang.textContent = known.ruName;
-  if (lang === 'ja') rubyName = 'Фуригана';
-  else if (lang === 'zh' || lang === 'zh-TW') rubyName = 'Пиньинь';
+  if (known) pageLang.textContent = languageLabel(known);
+  if (lang === 'ja') rubyName = t('p_furigana');
+  else if (lang === 'zh' || lang === 'zh-TW') rubyName = t('p_pinyin');
   else return;
   rubyLanguage = true;
   rubyButton.disabled = false;
@@ -239,16 +238,16 @@ async function toggleLearning(): Promise<void> {
 function renderSubtitles(status: SubtitleStatus | null): void {
   subsBlock.hidden = !(youtubeVideo || videoFrames > 0 || status?.available);
   subsActive = status !== null && status.state !== 'idle';
-  setLabel(subsButton, subsActive ? 'Убрать перевод субтитров' : 'Перевести субтитры');
+  setLabel(subsButton, subsActive ? t('p_subs_remove') : t('p_subs_translate'));
   subsButton.classList.toggle('on', subsActive);
   subsStatusText.textContent = !status
     ? ''
     : status.state === 'error'
-      ? (status.error ?? 'Ошибка')
+      ? (status.error ?? t('common_error'))
       : status.state === 'waiting'
-        ? 'Жду субтитры от плеера… Если видео ещё не запущено — запустите его.'
+        ? t('p_subs_waiting')
         : status.total > 0 && status.state !== 'idle'
-          ? `Субтитры: переведено ${status.done} из ${status.total}`
+          ? t('p_subs_progress', status.done, status.total)
           : '';
 }
 
@@ -264,7 +263,7 @@ async function toggleSubtitles(): Promise<void> {
   subsButton.disabled = true;
   try {
     if (!(await access)) {
-      translationError = 'Без доступа к YouTube перевести субтитры встроенного видео нельзя.';
+      translationError = t('p_subs_no_access');
       renderError();
       return;
     }
@@ -283,16 +282,16 @@ async function refreshStatus(): Promise<void> {
     const reply = await sendToBackground({ type: 'get-status' });
     renderStatus(reply.status);
     if (reply.buildId !== BUILD_ID) {
-      connectionError = STALE_WORKER;
+      connectionError = t('p_stale_worker');
       renderError();
     }
   } catch (err) {
     connected = false;
     dot.className = 'dot fail';
     statusLabel.hidden = false;
-    statusLabel.textContent = 'ошибка';
+    statusLabel.textContent = t('p_status_error');
     modelSelect.hidden = true;
-    statusText.textContent = 'Ошибка расширения';
+    statusText.textContent = t('p_extension_error');
     connectionError = String(err);
     renderError();
   }
@@ -332,7 +331,7 @@ async function command(type: 'show-original' | 'stop'): Promise<void> {
   try {
     renderProgress(await sendToBackground({ type, tabId }));
   } catch (err) {
-    translationError = `Команда не выполнена: ${String(err)}`;
+    translationError = t('p_command_failed', String(err));
     renderError();
   }
 }
@@ -356,16 +355,16 @@ let termsState: TermsStatusMessage['state'] = 'idle';
 
 function renderTerms(status: TermsStatusMessage): void {
   termsState = status.state;
-  termsButton.textContent = status.state === 'running' ? 'Отменить поиск' : 'Найти имена и термины';
+  termsButton.textContent = status.state === 'running' ? t('p_cancel_terms') : t('p_find_terms');
   switch (status.state) {
     case 'running':
-      termsStatusText.textContent = status.total > 0 ? `Ищу имена… ${status.done} из ${status.total}` : 'Ищу имена…';
+      termsStatusText.textContent = status.total > 0 ? t('p_terms_progress', status.done, status.total) : t('p_terms_searching');
       break;
     case 'done':
-      termsStatusText.replaceChildren(`Найдено: ${status.found}. `, openGlossaryLink(status.site));
+      termsStatusText.replaceChildren(t('p_terms_found', status.found), openGlossaryLink(status.site));
       break;
     case 'error':
-      termsStatusText.textContent = status.error ?? 'Ошибка';
+      termsStatusText.textContent = status.error ?? t('common_error');
       break;
     default:
       termsStatusText.textContent = '';
@@ -375,7 +374,7 @@ function renderTerms(status: TermsStatusMessage): void {
 function openGlossaryLink(site: string | null): HTMLAnchorElement {
   const link = document.createElement('a');
   link.href = '#';
-  link.textContent = 'Открыть глоссарий';
+  link.textContent = t('p_open_glossary');
   link.addEventListener('click', (e) => {
     e.preventDefault();
     const hash = site ? `#glossary=${encodeURIComponent(site)}` : '';
@@ -445,11 +444,14 @@ function decorate(): void {
 }
 
 async function init(): Promise<void> {
+  await initI18n();
+  applyI18n();
+  rubyName = t('p_ruby');
   decorate();
   const settings = await getSettings();
-  langSelect.replaceChildren(...LANGUAGES.map((l) => option(l.code, l.ruName)));
+  langSelect.replaceChildren(...LANGUAGES.map((l) => option(l.code, languageLabel(l))));
   langSelect.value = settings.targetLang;
-  inputLangSelect.replaceChildren(...LANGUAGES.map((l) => option(l.code, l.ruName)));
+  inputLangSelect.replaceChildren(...LANGUAGES.map((l) => option(l.code, languageLabel(l))));
   inputLangSelect.value = settings.inputTargetLang;
   renderDisplayMode(settings.displayMode);
   subtitleScale = clampScale(settings.subtitleScale, SUBTITLE_SCALE);
@@ -458,7 +460,7 @@ async function init(): Promise<void> {
   if (settings.hoverEnabled) {
     const keyName = settings.hoverKey === 'Control' ? 'Ctrl' : settings.hoverKey;
     $('hover-hint').hidden = false;
-    $('hover-hint').textContent = `${keyName} + курсор над абзацем — перевод абзаца.`;
+    $('hover-hint').textContent = t('p_hover_hint', keyName);
   }
 
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -478,7 +480,7 @@ async function init(): Promise<void> {
 
     styleBlock.hidden = false;
     $('style-host').textContent = site;
-    styleSelect.replaceChildren(...STYLE_IDS.map((id) => option(id, STYLES[id].title)));
+    styleSelect.replaceChildren(...STYLE_IDS.map((id) => option(id, styleLabel(id))));
     styleSelect.value = styleFor(tab?.url, settings);
     styleSelect.addEventListener('change', () => void setStyle(site, styleSelect.value));
     termsBlock.hidden = tabId === null;

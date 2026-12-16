@@ -1,0 +1,10 @@
+{
+  "extName": { "message": "Metaphrast" },
+  "extDescription": {
+    "message": "Перевод страниц локальной моделью: LM Studio, Ollama и другие серверы с API OpenAI. Тексты не уходят в облако."
+  },
+  "cmdTranslatePage": { "message": "Перевести страницу / показать оригинал" },
+  "cmdTranslateInput": { "message": "Перевести текст в поле ввода" },
+  "cmdOpenAssistant": { "message": "Открыть помощника (боковая панель)" },
+  "cmdToggleLearning": { "message": "Режим изучения: клик по слову — разбор" }
+}
