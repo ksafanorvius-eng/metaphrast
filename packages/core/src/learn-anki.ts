@@ -118,7 +118,7 @@ export function ankiExport(entries: readonly VocabEntry[], options: AnkiOptions)
     '#separator:tab',
     '#html:true',
     '#notetype:Basic',
-    `#deck:${options.deck.replace(/[\r\n]+/g, ' ').trim() || 'LM Translate'}`,
+    `#deck:${options.deck.replace(/[\r\n]+/g, ' ').trim() || 'Metaphrast'}`,
     '#tags column:3',
   ];
   const picked = entries.filter((e) => options.since === undefined || e.updated > options.since).sort((a, b) => a.added - b.added);

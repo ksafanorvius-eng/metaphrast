@@ -79,7 +79,7 @@ test('японское слово: словарь сразу, ответы мо�
   const [download] = await Promise.all([panel.waitForEvent('download'), panel.locator('#export-all').click()]);
   const text = await readFile((await download.path())!, 'utf8');
   const lines = text.split('\n');
-  expect(lines.slice(0, 5)).toEqual(['#separator:tab', '#html:true', '#notetype:Basic', '#deck:LM Translate', '#tags column:3']);
+  expect(lines.slice(0, 5)).toEqual(['#separator:tab', '#html:true', '#notetype:Basic', '#deck:Metaphrast', '#tags column:3']);
   expect(lines[5]).toMatch(/^<ruby>暮<rt>く<\/rt><\/ruby>らす\t<b>\[RU\] to live; to lead a life<\/b><hr>祖父と二人で<b>暮らしている<\/b>。/);
   await expect(panel.locator('#export-new')).toBeDisabled();
 });

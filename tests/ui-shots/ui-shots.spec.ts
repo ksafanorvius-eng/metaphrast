@@ -84,3 +84,23 @@ test.describe('страница видео', () => {
     await shot(popup, 'popup-4-video');
   });
 });
+
+test('настройки: все разделы', async ({ harness }) => {
+  const { context, sw } = harness;
+  const extensionId = new URL((await sw()).url()).host;
+  // Черновик найденных имён — чтобы снять панель «Сохранить найденные».
+  await (await sw()).evaluate(() =>
+    chrome.storage.session.set({ 'glossary-draft:localhost': [{ source: 'Mara Quill', target: 'Мара Квилл' }] }),
+  );
+  const options = await context.newPage();
+  await options.setViewportSize({ width: 1100, height: 720 });
+  await options.goto(`chrome-extension://${extensionId}/options.html`);
+  await expect(options.locator('#check-result')).toContainText('Соединение есть');
+  for (const section of ['general', 'translation', 'sites', 'youtube', 'assistant', 'learn', 'keys', 'advanced']) {
+    await options.evaluate((h) => (location.hash = h), `#${section}`);
+    await shot(options, `options-${section}`, false);
+  }
+  await options.goto(`chrome-extension://${extensionId}/options.html#glossary=localhost`);
+  await expect(options.locator('#draft-bar')).toBeVisible();
+  await shot(options, 'options-glossary', false);
+});

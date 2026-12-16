@@ -3,275 +3,416 @@
 <head>
   <meta charset="utf-8">
   <title>Metaphrast — настройки</title>
+  <link rel="stylesheet" href="ui.css">
   <style>
-    body { font: 14px/1.5 system-ui, sans-serif; max-width: 640px; margin: 24px auto; padding: 0 16px; color: #1f2328; }
-    h1 { font-size: 20px; }
-    .field { margin-bottom: 16px; }
-    label { display: block; font-weight: 600; margin-bottom: 4px; }
-    .hint { color: #59636e; font-size: 12px; margin-top: 4px; }
-    .inline { display: flex; gap: 8px; }
-    input[type=text] { flex: 1; padding: 6px; font: inherit; }
-    input[type=number] { width: 140px; padding: 6px; font: inherit; }
-    select { width: 100%; padding: 6px; font: inherit; }
-    button { font: inherit; padding: 6px 14px; }
-    .result { margin-top: 8px; padding: 8px; border-radius: 6px; overflow-wrap: anywhere; }
-    .result.ok { background: #dafbe1; color: #1a7f37; }
-    .result.fail { background: #ffebe9; color: #cf222e; }
-    #saved { color: #1a7f37; margin-left: 8px; }
-    label.check { font-weight: normal; display: flex; align-items: center; gap: 6px; }
-    .cache-row { align-items: center; justify-content: space-between; margin: 6px 0; }
-    .cache-row .hint { margin: 0; font-size: 14px; }
-    textarea { width: 100%; box-sizing: border-box; padding: 6px; font: 13px/1.4 ui-monospace, monospace; }
-    h2 { font-size: 16px; margin: 28px 0 12px; padding-top: 12px; border-top: 1px solid #d0d7de; }
-    .langs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px 12px; }
-    .langs label.check { margin: 0; }
-    #glossary-rows { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+    body { background: var(--surface); }
+    .layout { display: flex; min-height: 100vh; }
+
+    nav.sections {
+      width: 220px; flex: none; position: sticky; top: 0; align-self: flex-start; height: 100vh; overflow-y: auto;
+      padding: var(--space-4) var(--space-2); border-right: 1px solid var(--border); background: var(--bg);
+      display: flex; flex-direction: column; gap: 2px;
+    }
+    nav .brand { display: flex; align-items: center; gap: var(--space-2); padding: 2px 10px var(--space-4); }
+    nav a {
+      display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: var(--radius);
+      color: var(--text); text-decoration: none; font-size: var(--text-sm);
+    }
+    nav a:hover { background: var(--surface-2); }
+    nav a svg { width: 16px; height: 16px; color: var(--muted); flex: none; }
+    nav a[aria-current="page"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+    nav a[aria-current="page"] svg { color: var(--accent); }
+    nav .sep { height: 1px; background: var(--border); margin: var(--space-2) 6px; }
+
+    main { flex: 1; min-width: 0; padding: 28px 36px 80px; }
+    section { max-width: 760px; }
+    section > h1 { margin: 0 0 4px; font-size: 20px; font-weight: 650; }
+    section > .lead { margin: 0 0 var(--space-5); color: var(--muted); font-size: var(--text-sm); }
+
+    .group {
+      border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg);
+      padding: 0 var(--space-4); margin-bottom: var(--space-4);
+    }
+    .setting {
+      display: flex; align-items: center; justify-content: space-between; gap: var(--space-5);
+      padding: var(--space-3) 0; border-bottom: 1px solid var(--border);
+    }
+    .group > .setting:not(:has(~ .setting)) { border-bottom: 0; }
+    .setting.stack { flex-direction: column; align-items: stretch; gap: var(--space-2); }
+    .setting .t { font-size: var(--text-md); font-weight: 500; display: flex; align-items: center; gap: 6px; }
+    .setting .d { font-size: var(--text-xs); color: var(--muted); margin-top: 2px; }
+    .setting .ctl { flex: none; display: flex; align-items: center; gap: var(--space-2); }
+    .setting select.field { max-width: 300px; }
+    .setting .wide { width: 100%; }
+    .more {
+      font-size: var(--text-xs); color: var(--muted); background: var(--surface); border-radius: var(--radius);
+      padding: var(--space-2) var(--space-3); margin: 0 0 var(--space-3); line-height: 1.5;
+    }
+    .help {
+      width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--border); background: transparent;
+      color: var(--muted); font: 600 11px/1 var(--font); cursor: pointer; padding: 0; flex: none;
+    }
+    .help:hover, .help[aria-expanded="true"] { color: var(--accent); border-color: var(--accent); }
+
+    .row { display: flex; gap: var(--space-2); align-items: center; }
+    .row input.field { flex: 1; min-width: 0; }
+    .result { margin-top: var(--space-2); font-size: var(--text-sm); display: flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
+    .result svg { width: 16px; height: 16px; flex: none; }
+    .result.ok { color: var(--success); }
+    .result.fail { color: var(--danger); }
+    .warn { color: var(--danger); font-size: var(--text-xs); margin-top: 4px; }
+    textarea.field { width: 100%; font-family: ui-monospace, monospace; font-size: 13px; }
+    input[type=number].field { width: 140px; }
+
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chips:empty::before { content: attr(data-empty); color: var(--muted); font-size: var(--text-xs); }
+    .chip.picked { background: var(--accent-soft); color: var(--accent); }
+    .chip svg { width: 12px; height: 12px; color: currentColor; }
+    .lang-search { position: relative; max-width: 300px; }
+    .lang-search input { width: 100%; }
+    .matches { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+
+    #preset-list { columns: 2; font-size: var(--text-xs); color: var(--muted); margin-top: 6px; }
+    details summary { cursor: pointer; color: var(--accent); font-size: var(--text-xs); }
+
+    #glossary-rows { display: flex; flex-direction: column; gap: 6px; margin: var(--space-2) 0; }
     .g-row { display: flex; gap: 6px; align-items: center; }
-    .g-row input { flex: 1; padding: 4px 6px; font: inherit; min-width: 0; }
-    .g-row .arrow { color: #59636e; }
-    .g-row button { padding: 2px 8px; }
-    .g-row.g-new input { background: #fff8c5; }
-    .g-row .badge { font-size: 11px; color: #9a6700; min-width: 42px; }
-    .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-    .warn { color: #9a6700; }
-    kbd { font: 12px ui-monospace, monospace; border: 1px solid #d0d7de; border-radius: 4px; padding: 1px 5px; background: #f6f8fa; }
-    .save-bar { position: sticky; bottom: 0; background: #fff; padding: 12px 0; border-top: 1px solid #d0d7de; margin-top: 24px; }
-    [hidden] { display: none !important; }
+    .g-row input { flex: 1; min-width: 0; }
+    .g-row .arrow { color: var(--muted); }
+    .g-row .badge { font-size: 11px; color: var(--accent); min-width: 42px; }
+    .g-row.g-new input { border-color: var(--accent); background: var(--accent-soft); }
+    .draft-bar {
+      display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap;
+      padding: var(--space-2) var(--space-3); border-radius: var(--radius); background: var(--accent-soft);
+      font-size: var(--text-sm); margin: var(--space-2) 0;
+    }
+    .draft-bar .msg { flex: 1; min-width: 200px; }
+    .toolbar { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; padding-bottom: var(--space-3); }
+
+    kbd {
+      font: 12px ui-monospace, monospace; border: 1px solid var(--border); border-bottom-width: 2px;
+      border-radius: 5px; padding: 1px 6px; background: var(--surface); color: var(--text);
+    }
+    .keys { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
+    .keys td { padding: var(--space-2) 0; border-bottom: 1px solid var(--border); }
+    .keys tr:last-child td { border-bottom: 0; }
+    .keys td:last-child { text-align: right; }
+
+    #dict-info div + div { margin-top: 4px; }
+
+    #saved {
+      position: fixed; right: 24px; bottom: 20px; display: inline-flex; align-items: center; gap: 6px;
+      font-size: var(--text-xs); color: var(--success); background: var(--bg); border: 1px solid var(--border);
+      padding: 6px 12px; border-radius: 999px; box-shadow: 0 2px 8px rgb(0 0 0 / 0.12);
+    }
+    #saved svg { width: 14px; height: 14px; }
   </style>
 </head>
 <body>
-  <h1>Metaphrast — настройки</h1>
+<div class="layout">
+  <nav class="sections" aria-label="Разделы настроек">
+    <div class="brand"><span id="logo" class="logo"></span><span class="wordmark">Metaphrast</span></div>
+    <a href="#general" data-section="general" data-icon="plug">Основное</a>
+    <a href="#translation" data-section="translation" data-icon="translate">Перевод</a>
+    <a href="#sites" data-section="sites" data-icon="globe">Сайты</a>
+    <a href="#glossary" data-section="glossary" data-icon="list">Глоссарий</a>
+    <a href="#youtube" data-section="youtube" data-icon="cc">YouTube</a>
+    <a href="#assistant" data-section="assistant" data-icon="chat">Помощник</a>
+    <a href="#learn" data-section="learn" data-icon="book">Изучение языка</a>
+    <a href="#keys" data-section="keys" data-icon="key">Клавиши</a>
+    <div class="sep"></div>
+    <a href="#advanced" data-section="advanced" data-icon="sliders">Для опытных</a>
+  </nav>
 
-  <div class="field">
-    <label for="server-url">Адрес сервера</label>
-    <div class="inline">
-      <input id="server-url" type="text" spellcheck="false" placeholder="http://localhost:1234/v1">
-      <button id="check" type="button">Проверить</button>
-    </div>
-    <div class="hint">LM Studio: http://localhost:1234/v1 · Ollama: http://localhost:11434/v1</div>
-    <div id="check-result" class="result" hidden></div>
-  </div>
+  <main>
+    <!-- ---------- Основное ---------- -->
+    <section id="section-general" data-section="general">
+      <h1>Основное</h1>
+      <p class="lead">Сервер с моделью и язык, на который переводить.</p>
+      <div class="group">
+        <div class="setting stack">
+          <div>
+            <div class="t"><label for="server-url">Адрес сервера</label></div>
+            <div class="d">LM Studio: http://localhost:1234/v1 · Ollama: http://localhost:11434/v1</div>
+          </div>
+          <div class="row">
+            <input id="server-url" class="field" type="text" spellcheck="false" placeholder="http://localhost:1234/v1">
+            <button id="check" class="btn" type="button">Проверить</button>
+          </div>
+          <div id="check-result" class="result" role="status" hidden></div>
+        </div>
+        <div id="model-field" class="setting" hidden>
+          <div><div class="t"><label for="model">Модель</label></div><div class="d">Модель для перевода; та же видна в окне расширения</div></div>
+          <div class="ctl"><select id="model" class="field"></select></div>
+        </div>
+        <div class="setting">
+          <div><div class="t"><label for="target-lang">Язык перевода</label></div><div class="d">На него переводятся страницы, субтитры и выделенный текст</div></div>
+          <div class="ctl"><select id="target-lang" class="field"></select></div>
+        </div>
+      </div>
+    </section>
 
-  <div id="model-field" class="field" hidden>
-    <label for="model">Модель</label>
-    <select id="model"></select>
-  </div>
+    <!-- ---------- Перевод ---------- -->
+    <section id="section-translation" data-section="translation" hidden>
+      <h1>Перевод</h1>
+      <p class="lead">Как расширение переводит и показывает текст.</p>
+      <div class="group">
+        <div class="setting">
+          <div><div class="t">Стиль по умолчанию<button class="help" type="button" aria-controls="more-style">?</button></div>
+            <div class="d">Художественный — для книг, точный — для документации</div></div>
+          <div class="ctl"><div id="default-style" class="seg" role="group" aria-label="Стиль по умолчанию"></div></div>
+        </div>
+        <div id="more-style" class="more" hidden>Художественный — свободнее, для книг и рассказов; точный — ближе к тексту,
+          для документации. Для отдельного сайта стиль выбирается в окне расширения.</div>
+        <div class="setting">
+          <div><div class="t">Показ перевода</div><div class="d">Вместо оригинала или под ним</div></div>
+          <div class="ctl"><div id="display-mode" class="seg" role="group" aria-label="Показ перевода">
+            <button type="button" data-value="replace">Вместо оригинала</button><button type="button" data-value="dual">Рядом</button>
+          </div></div>
+        </div>
+        <div class="setting">
+          <div><div class="t"><label for="use-context">Учитывать предыдущие абзацы</label><button class="help" type="button" aria-controls="more-context">?</button></div>
+            <div class="d">Сохраняются род, обращения и имена</div></div>
+          <div class="ctl"><span class="switch"><input id="use-context" type="checkbox"><span></span></span></div>
+        </div>
+        <div id="more-context" class="more" hidden>С каждой пачкой модель получает 1–2 абзаца, стоящие перед ней, — так в начале
+          пачки сохраняются род, обращения («ты» или «вы») и имена. На скорость почти не влияет; пачки становятся немного меньше.</div>
+        <div class="setting">
+          <div><div class="t"><label for="preset-glossary">Глоссарий «ИИ и разработка»</label><button class="help" type="button" aria-controls="more-preset">?</button></div>
+            <div class="d">Промпт, токен, хук — одинаково на всех сайтах; пока только для перевода на русский</div>
+            <details id="preset-details"><summary>Термины (<span id="preset-count"></span>)</summary><div id="preset-list"></div></details></div>
+          <div class="ctl"><span class="switch"><input id="preset-glossary" type="checkbox"><span></span></span></div>
+        </div>
+        <div id="more-preset" class="more" hidden>Термины ИИ и программирования переводятся одинаково на всех страницах: промпт,
+          токен, хук, пул-реквест; Claude и названия курсов не переводятся. Чтобы перевести термин по-своему, добавьте его
+          в раздел «Глоссарий» — ваш вариант важнее встроенного.</div>
+        <div class="setting">
+          <div><div class="t"><label for="label-hints">Оригинал у названий кнопок</label></div>
+            <div class="d">«Перейдите в <b>Настройки</b> (Settings)» — чтобы найти кнопку в английском интерфейсе</div></div>
+          <div class="ctl"><span class="switch"><input id="label-hints" type="checkbox"><span></span></span></div>
+        </div>
+        <div class="setting">
+          <div><div class="t"><label for="card-scale">Размер текста карточки перевода</label><button class="help" type="button" aria-controls="more-card">?</button></div>
+            <div class="d">Карточка с переводом выделенного текста; 100 % — 14 px</div></div>
+          <div class="ctl"><select id="card-scale" class="field"></select></div>
+        </div>
+        <div id="more-card" class="more" hidden>Карточка открывается из контекстного меню или Alt+T при выделенном тексте.
+          Переводы на самой странице берут её шрифт и увеличиваются вместе со страницей (Ctrl + колёсико).</div>
+      </div>
+    </section>
 
-  <div class="field">
-    <label for="profile">Профиль модели</label>
-    <select id="profile"></select>
-    <div class="hint">«Авто»: Hy-MT3, если в имени модели есть «hy-mt», иначе универсальный (JSON).</div>
-  </div>
+    <!-- ---------- Сайты ---------- -->
+    <section id="section-sites" data-section="sites" hidden>
+      <h1>Сайты</h1>
+      <p class="lead">Автоперевод: какие сайты и языки переводить сами, без нажатия кнопки.</p>
+      <div class="group">
+        <div class="setting stack">
+          <div><div class="t"><label for="auto-sites">Всегда переводить сайты</label></div>
+            <div class="d">По одному домену в строке; поддомены тоже (reddit.com → old.reddit.com)</div></div>
+          <textarea id="auto-sites" class="field" rows="3" spellcheck="false" placeholder="reddit.com&#10;x.com"></textarea>
+        </div>
+        <div class="setting stack">
+          <div><div class="t"><label for="auto-lang-search">Всегда переводить страницы на языках</label></div>
+            <div class="d">Начните вводить название языка</div></div>
+          <div id="auto-langs" class="chips" data-empty="Языки не выбраны"></div>
+          <div class="lang-search">
+            <input id="auto-lang-search" class="field" type="text" spellcheck="false" autocomplete="off" placeholder="Например, японский" aria-describedby="auto-lang-matches">
+            <div id="auto-lang-matches" class="matches"></div>
+          </div>
+        </div>
+        <div class="setting stack">
+          <div><div class="t"><label for="never-sites">Не переводить автоматически</label></div>
+            <div class="d">Эти сайты не переводятся сами, даже если подходят по языку; кнопка «Перевести» на них работает</div></div>
+          <textarea id="never-sites" class="field" rows="2" spellcheck="false" placeholder="github.com"></textarea>
+        </div>
+      </div>
+      <div class="muted small">Для автоперевода нужен доступ ко всем сайтам — Chrome спросит разрешение, когда вы добавите сайт или язык.</div>
+      <div id="auto-warning" class="warn" role="status" hidden></div>
+    </section>
 
-  <div class="field">
-    <label for="target-lang">Целевой язык</label>
-    <select id="target-lang"></select>
-  </div>
+    <!-- ---------- Глоссарий ---------- -->
+    <section id="section-glossary" data-section="glossary" hidden>
+      <h1 id="glossary-section">Глоссарий</h1>
+      <p class="lead">Как переводить имена и термины: общий список и списки для отдельных сайтов.</p>
+      <div class="group">
+        <div class="setting stack">
+          <div class="row">
+            <select id="glossary-select" class="field" style="flex: 1" aria-label="Глоссарий"></select>
+            <button id="glossary-clear" class="btn danger" type="button" hidden>Удалить все термины сайта</button>
+          </div>
+          <div id="glossary-scope" class="d"></div>
+          <div id="draft-bar" class="draft-bar" hidden>
+            <span id="draft-msg" class="msg"></span>
+            <button id="save" class="btn primary small" type="button">Сохранить найденные</button>
+            <button id="draft-discard" class="btn quiet small" type="button">Отклонить</button>
+          </div>
+          <div id="glossary-rows"></div>
+          <div class="toolbar">
+            <button id="glossary-add" class="btn" type="button">Добавить термин</button>
+            <button id="glossary-import" class="btn quiet" type="button">Импорт CSV</button>
+            <button id="glossary-export" class="btn quiet" type="button">Экспорт CSV</button>
+            <input id="glossary-file" type="file" accept=".csv,text/csv,text/plain" hidden>
+            <span id="glossary-info" class="muted small"></span>
+          </div>
+        </div>
+      </div>
+      <div class="muted small">CSV: две колонки — термин и перевод, через запятую или точку с запятой. При импорте совпадающие термины заменяются.</div>
+    </section>
 
-  <div class="field">
-    <label>Кэш переводов</label>
-    <label class="check"><input id="cache-enabled" type="checkbox"> Использовать кэш</label>
-    <div class="inline cache-row">
-      <span id="cache-info" class="hint">…</span>
-      <button id="cache-clear" type="button">Очистить кэш</button>
-    </div>
-    <div class="hint">Повторно открытые страницы переводятся из кэша без запросов к модели. Лимит — 50 МБ, старые записи удаляются.</div>
-  </div>
+    <!-- ---------- YouTube ---------- -->
+    <section id="section-youtube" data-section="youtube" hidden>
+      <h1>YouTube</h1>
+      <p class="lead">Перевод субтитров второй строкой внизу плеера — на YouTube и во встроенных видео.</p>
+      <div class="group">
+        <div class="setting">
+          <div><div class="t"><label for="youtube-auto">Переводить субтитры на всех видео</label><button class="help" type="button" aria-controls="more-youtube">?</button></div>
+            <div class="d">Иначе — кнопкой «Перевести субтитры» в окне расширения</div></div>
+          <div class="ctl"><span class="switch"><input id="youtube-auto" type="checkbox"><span></span></span></div>
+        </div>
+        <div id="more-youtube" class="more" hidden>Перевод видео сохраняется, и при повторном просмотре появляется сразу. Видео
+          YouTube, встроенные в другие сайты (курсы, статьи), тоже переводятся. Для автоматического режима и встроенных видео
+          нужен доступ к youtube.com и youtube-nocookie.com — Chrome спросит разрешение при включении.</div>
+        <div class="setting">
+          <div><div class="t"><label for="youtube-original">Оригинал над переводом</label></div><div class="d">Две строки: исходная реплика и перевод</div></div>
+          <div class="ctl"><span class="switch"><input id="youtube-original" type="checkbox"><span></span></span></div>
+        </div>
+        <div class="setting">
+          <div><div class="t"><label for="youtube-scale">Размер субтитров</label><button class="help" type="button" aria-controls="more-subs">?</button></div>
+            <div class="d">Меняется и на странице видео: «+» и «−» или «A−» / «A+» в окне расширения</div></div>
+          <div class="ctl"><select id="youtube-scale" class="field" aria-label="Размер субтитров"></select></div>
+        </div>
+        <div id="more-subs" class="more" hidden>Клавиши «+» и «−» работают, пока показан перевод. Длинная реплика уменьшается
+          сама, чтобы поместиться в плеер.</div>
+      </div>
+      <div id="youtube-warning" class="warn" role="status" hidden></div>
+    </section>
 
-  <h2>Скорость</h2>
+    <!-- ---------- Помощник ---------- -->
+    <section id="section-assistant" data-section="assistant" hidden>
+      <h1>Помощник</h1>
+      <p class="lead">Боковая панель: пересказ страницы, вопросы по тексту, «Объяснить» и «Кто это?» в контекстном меню. <kbd>Alt+Q</kbd></p>
+      <div class="group">
+        <div class="setting">
+          <div><div class="t"><label for="assistant-model">Модель помощника</label><button class="help" type="button" aria-controls="more-assistant">?</button></div>
+            <div class="d">Hy-MT3-7B справляется и с этим — по умолчанию та же, что для перевода</div></div>
+          <div class="ctl"><select id="assistant-model" class="field"></select></div>
+        </div>
+        <div id="more-assistant" class="more" hidden>Другую модель LM Studio загрузит при первом вопросе (если в LM Studio включена
+          загрузка по запросу), и это займёт время: в 16 ГБ видеопамяти две модели сразу не помещаются.</div>
+        <div class="setting">
+          <div><div class="t">Длина ответа</div><div class="d">Меняется и в боковой панели, рядом с полем вопроса</div></div>
+          <div class="ctl"><div id="assistant-length" class="seg" role="group" aria-label="Длина ответа">
+            <button type="button" data-value="short">Коротко</button><button type="button" data-value="detailed">Подробно</button>
+          </div></div>
+        </div>
+      </div>
+    </section>
 
-  <div class="field">
-    <label for="concurrency">Параллельные запросы</label>
-    <select id="concurrency">
-      <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option>
-    </select>
-    <div class="hint">Hy-MT3 7B на RTX 4080: 1 запрос — 65 токенов/с, 2 — 110, 4 — 140. Работает, если в LM Studio
-      разрешено несколько запросов сразу (параметр модели Max Concurrent Predictions); иначе запросы ждут друг друга.
-      Контекст модели делится между запросами, поэтому при 3–4 пачки автоматически меньше.
-      2 — баланс; 4 — быстрее всего для длинных страниц, но видимая часть экрана появляется чуть медленнее.</div>
-  </div>
+    <!-- ---------- Изучение языка ---------- -->
+    <section id="section-learn" data-section="learn" hidden>
+      <h1>Изучение языка</h1>
+      <p class="lead">Клик по слову — разбор: чтение, словарная форма, грамматика, перевод. <kbd>Alt+L</kbd></p>
+      <div class="group">
+        <div class="setting">
+          <div><div class="t"><label for="anki-deck">Колода Anki</label><button class="help" type="button" aria-controls="more-anki">?</button></div>
+            <div class="d">В неё импортируются слова из «Моих слов»</div></div>
+          <div class="ctl"><input id="anki-deck" class="field" type="text" spellcheck="false" placeholder="Metaphrast"></div>
+        </div>
+        <div id="more-anki" class="more" hidden>Слово в ссылке — <kbd>Alt</kbd>+клик. «Сохранить» в карточке добавляет слово во
+          вкладку «Мои слова» боковой панели, оттуда — экспорт: файл импортируется в Anki (Файл → Импорт) сразу в эту колоду.</div>
+        <div class="setting">
+          <div><div class="t"><label for="ruby-scale">Размер фуриганы и пиньиня</label></div>
+            <div class="d">Доля от текста страницы; включаются кнопкой «Фуригана» / «Пиньинь» в окне расширения</div></div>
+          <div class="ctl"><select id="ruby-scale" class="field"></select></div>
+        </div>
+        <div class="setting stack">
+          <div><div class="t">Словари</div></div>
+          <div id="dict-info" class="d">Проверяю…</div>
+        </div>
+      </div>
+    </section>
 
-  <div class="field">
-    <label for="batch-tokens">Размер пачки, токенов</label>
-    <input id="batch-tokens" type="number" min="200" step="100" placeholder="из профиля">
-    <div id="batch-hint" class="hint"></div>
-  </div>
+    <!-- ---------- Клавиши ---------- -->
+    <section id="section-keys" data-section="keys" hidden>
+      <h1>Клавиши</h1>
+      <p class="lead">Горячие клавиши, перевод при наведении и в полях ввода.</p>
+      <div class="group">
+        <table class="keys">
+          <tr><td>Перевести страницу / показать оригинал</td><td><kbd id="shortcut">Alt+T</kbd></td></tr>
+          <tr><td>Перевести текст в поле ввода</td><td><kbd id="input-shortcut">Alt+I</kbd></td></tr>
+          <tr><td>Открыть помощника</td><td><kbd id="assistant-shortcut">Alt+Q</kbd></td></tr>
+          <tr><td>Режим изучения</td><td><kbd id="learn-shortcut">Alt+L</kbd></td></tr>
+        </table>
+      </div>
+      <div class="muted small" style="margin: -8px 0 var(--space-4)">Изменить: <a id="open-shortcuts" href="#">chrome://extensions/shortcuts</a></div>
+      <div class="group">
+        <div class="setting">
+          <div><div class="t"><label for="hover-enabled">Перевод абзаца при наведении</label><button class="help" type="button" aria-controls="more-hover">?</button></div>
+            <div class="d">Курсор над абзацем при зажатой клавише — перевод под абзацем</div></div>
+          <div class="ctl">
+            <select id="hover-key" class="field" aria-label="Клавиша">
+              <option value="Alt">Alt</option><option value="Control">Ctrl</option><option value="Shift">Shift</option>
+            </select>
+            <span class="switch"><input id="hover-enabled" type="checkbox"><span></span></span>
+          </div>
+        </div>
+        <div id="more-hover" class="more" hidden>Новое нажатие клавиши над переведённым абзацем убирает перевод. Нужен доступ ко всем
+          сайтам — Chrome спросит разрешение при включении; без него наведение работает только на вкладках, где вы уже
+          нажимали «Перевести».</div>
+        <div class="setting">
+          <div><div class="t"><label for="input-lang">Текст в полях ввода переводить на</label><button class="help" type="button" aria-controls="more-input">?</button></div>
+            <div class="d">Курсор в поле и <kbd id="input-shortcut-hint">Alt+I</kbd> — текст заменяется переводом</div></div>
+          <div class="ctl"><select id="input-lang" class="field"></select></div>
+        </div>
+        <div id="more-input" class="more" hidden>Если что-то выделено — переводится только выделенное. Ctrl+Z возвращает исходный
+          текст. Язык можно поменять и в окне расширения.</div>
+      </div>
+      <div id="hover-warning" class="warn" role="status" hidden></div>
+    </section>
 
-  <h2>Качество перевода</h2>
+    <!-- ---------- Для опытных ---------- -->
+    <section id="section-advanced" data-section="advanced" hidden>
+      <h1>Для опытных</h1>
+      <p class="lead">Скорость и технические параметры. Обычно менять не нужно.</p>
+      <div class="group">
+        <div class="setting">
+          <div><div class="t"><label for="profile">Профиль модели</label></div>
+            <div class="d">«Авто»: Hy-MT3, если в имени модели есть «hy-mt», иначе универсальный (JSON)</div></div>
+          <div class="ctl"><select id="profile" class="field"></select></div>
+        </div>
+        <div class="setting">
+          <div><div class="t"><label for="concurrency">Параллельные запросы</label><button class="help" type="button" aria-controls="more-concurrency">?</button></div>
+            <div class="d">2 — баланс; 4 — быстрее для длинных страниц</div></div>
+          <div class="ctl"><select id="concurrency" class="field">
+            <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option>
+          </select></div>
+        </div>
+        <div id="more-concurrency" class="more" hidden>Hy-MT3 7B на RTX 4080: 1 запрос — 65 токенов/с, 2 — 110, 4 — 140.
+          Работает, если в LM Studio разрешено несколько запросов сразу (параметр модели Max Concurrent Predictions); иначе
+          запросы ждут друг друга. Контекст модели делится между запросами, поэтому при 3–4 пачки автоматически меньше,
+          а видимая часть экрана появляется чуть медленнее.</div>
+        <div class="setting">
+          <div><div class="t"><label for="batch-tokens">Размер пачки, токенов</label><button class="help" type="button" aria-controls="batch-hint">?</button></div>
+            <div class="d">Пусто — из профиля модели</div></div>
+          <div class="ctl"><input id="batch-tokens" class="field" type="number" min="200" step="100" placeholder="из профиля"></div>
+        </div>
+        <div id="batch-hint" class="more" hidden></div>
+        <div class="setting">
+          <div><div class="t"><label for="cache-enabled">Кэш переводов</label></div>
+            <div class="d">Повторно открытые страницы — без запросов к модели; до 50 МБ, старое удаляется</div></div>
+          <div class="ctl"><span class="switch"><input id="cache-enabled" type="checkbox"><span></span></span></div>
+        </div>
+        <div class="setting">
+          <div class="d" id="cache-info">…</div>
+          <div class="ctl"><button id="cache-clear" class="btn small" type="button">Очистить кэш</button></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
 
-  <div class="field">
-    <label class="check"><input id="use-context" type="checkbox"> Учитывать предыдущие абзацы</label>
-    <div class="hint">С каждой пачкой модель получает 1–2 абзаца, стоящие перед ней, — так в начале пачки сохраняются
-      род, обращения («ты» или «вы») и имена. На скорость почти не влияет; пачки становятся немного меньше.</div>
-  </div>
+<div id="saved" role="status" hidden>Сохранено</div>
 
-  <div class="field">
-    <label for="default-style">Стиль перевода по умолчанию</label>
-    <select id="default-style"></select>
-    <div class="hint">Художественный — свободнее, для книг и рассказов; точный — ближе к тексту, для документации.
-      Для отдельного сайта стиль выбирается в окне расширения.</div>
-  </div>
-
-  <div class="field">
-    <label class="check"><input id="preset-glossary" type="checkbox"> Встроенный глоссарий «ИИ и разработка»</label>
-    <div class="hint">Термины ИИ и программирования переводятся одинаково на всех страницах: промпт, токен, хук, пул-реквест;
-      Claude и названия курсов не переводятся. Пока только для перевода на русский. Чтобы перевести термин
-      по-своему, добавьте его в глоссарий ниже — ваш вариант важнее встроенного.</div>
-    <details id="preset-details">
-      <summary>Термины (<span id="preset-count"></span>)</summary>
-      <div id="preset-list" class="hint" style="columns: 2; margin-top: 6px"></div>
-    </details>
-  </div>
-
-  <div class="field">
-    <label class="check"><input id="label-hints" type="checkbox"> Оригинал рядом с названиями кнопок и меню</label>
-    <div class="hint">«Перейдите в <b>Настройки</b> (Settings)» — чтобы найти кнопку, если интерфейс сайта на английском.</div>
-  </div>
-
-  <h2>Наведение и ввод</h2>
-
-  <div class="field">
-    <label class="check"><input id="hover-enabled" type="checkbox"> Переводить абзац при наведении с зажатой клавишей</label>
-    <div class="inline" style="align-items: center; margin-top: 6px">
-      <span>Клавиша:</span>
-      <select id="hover-key" style="width: auto">
-        <option value="Alt">Alt</option>
-        <option value="Control">Ctrl</option>
-        <option value="Shift">Shift</option>
-      </select>
-    </div>
-    <div class="hint">Курсор над абзацем при зажатой клавише — перевод появляется под абзацем. Новое нажатие клавиши
-      над переведённым абзацем убирает перевод. Расширению нужен доступ ко всем сайтам — Chrome спросит
-      разрешение при сохранении; без него наведение работает только на вкладках, где вы уже нажимали «Перевести».</div>
-    <div id="hover-warning" class="result fail" hidden></div>
-  </div>
-
-  <div class="field">
-    <label for="input-lang">Вводимый текст переводить на</label>
-    <select id="input-lang"></select>
-    <div class="hint">Курсор в поле ввода и <kbd id="input-shortcut-hint">Alt+I</kbd> — текст заменяется переводом
-      (если что-то выделено — только выделенное). Ctrl+Z возвращает исходный текст.</div>
-  </div>
-
-  <div class="field">
-    <label for="card-scale">Размер текста карточки перевода</label>
-    <select id="card-scale" style="width: auto"></select>
-    <div class="hint">Карточка с переводом выделенного текста (контекстное меню, Alt+T). 100 % — 14 px.
-      Переводы на самой странице берут её шрифт и увеличиваются вместе со страницей (Ctrl + колёсико).</div>
-  </div>
-
-  <h2>YouTube</h2>
-
-  <div class="field">
-    <label class="check"><input id="youtube-auto" type="checkbox"> Переводить субтитры на всех видео автоматически</label>
-    <label class="check"><input id="youtube-original" type="checkbox"> Показывать оригинал над переводом</label>
-    <div class="inline" style="align-items: center; margin-top: 6px">
-      <span>Размер субтитров:</span>
-      <select id="youtube-scale" style="width: auto" aria-label="Размер субтитров"></select>
-    </div>
-    <div class="hint">Субтитры переводятся второй строкой внизу плеера; перевод видео сохраняется, и при повторном просмотре
-      появляется сразу. Без автоматического режима — кнопка «Перевести субтитры» в окне расширения на странице видео.
-      Видео YouTube, встроенные в другие сайты (курсы, статьи), тоже переводятся: кнопка появляется, если на странице
-      есть такое видео. Для автоматического режима и встроенных видео нужен доступ к youtube.com и
-      youtube-nocookie.com — Chrome спросит разрешение при сохранении или при первом нажатии кнопки.
-      Размер меняется и на странице видео: клавиши «+» и «−», пока показан перевод, или кнопки «A−»/«A+» в окне
-      расширения. Длинная реплика уменьшается сама, чтобы поместиться в плеер.</div>
-    <div id="youtube-warning" class="result fail" hidden></div>
-  </div>
-
-  <h2>Помощник</h2>
-
-  <div class="field">
-    <label for="assistant-model">Модель помощника</label>
-    <select id="assistant-model"></select>
-    <div class="hint">Боковая панель: пересказ страницы, вопросы по тексту, «Объяснить» и «Кто это?» в контекстном меню,
-      открывается кнопкой «Помощник» в окне расширения или <kbd>Alt+Q</kbd>. Hy-MT3-7B справляется и с этим, поэтому
-      по умолчанию — та же модель, что для перевода. Другую модель LM Studio загрузит при первом вопросе (если
-      в LM Studio включена загрузка по запросу), и это займёт время: в 16 ГБ видеопамяти две модели сразу не помещаются.</div>
-  </div>
-
-  <div class="field">
-    <label for="assistant-length">Длина ответа</label>
-    <select id="assistant-length" style="width: auto">
-      <option value="short">Коротко</option>
-      <option value="detailed">Подробно</option>
-    </select>
-  </div>
-
-  <h2>Изучение языка</h2>
-
-  <div class="field">
-    <label for="anki-deck">Колода Anki</label>
-    <input id="anki-deck" type="text" spellcheck="false" placeholder="LM Translate">
-    <div class="hint">Режим изучения включается кнопкой в окне расширения, в боковой панели или <kbd>Alt+L</kbd>:
-      клик по слову — карточка разбора (чтение, словарная форма, грамматика, значение здесь, перевод предложения).
-      Слово в ссылке — <kbd>Alt</kbd>+клик. «Сохранить» добавляет слово во вкладку «Слова» боковой панели, оттуда —
-      экспорт в Anki: файл импортируется в Anki (Файл → Импорт) сразу в эту колоду.</div>
-  </div>
-
-  <div class="field">
-    <label for="ruby-scale">Размер фуриганы и пиньиня</label>
-    <select id="ruby-scale" style="width: auto"></select>
-    <div class="hint">Чтения над иероглифами включаются кнопкой «Фуригана» / «Пиньинь» в окне расширения или
-      «Чтения» во вкладке «Слова» боковой панели. Размер — доля от текста страницы.</div>
-  </div>
-
-  <div class="field">
-    <label>Словари</label>
-    <div id="dict-info" class="hint">Проверяю…</div>
-  </div>
-
-  <h2>Автоперевод</h2>
-
-  <div class="field">
-    <label for="auto-sites">Всегда переводить сайты</label>
-    <textarea id="auto-sites" rows="4" spellcheck="false" placeholder="reddit.com&#10;x.com"></textarea>
-    <div class="hint">По одному домену в строке; поддомены тоже переводятся (reddit.com → old.reddit.com).</div>
-  </div>
-
-  <div class="field">
-    <label>Всегда переводить страницы на языках</label>
-    <div id="auto-langs" class="langs"></div>
-  </div>
-
-  <div class="field">
-    <label for="never-sites">Не переводить автоматически</label>
-    <textarea id="never-sites" rows="3" spellcheck="false" placeholder="github.com"></textarea>
-    <div class="hint">Эти сайты не переводятся сами, даже если подходят по языку. Кнопка «Перевести» на них работает.</div>
-  </div>
-  <div class="hint">Для автоперевода расширению нужен доступ ко всем сайтам — Chrome спросит разрешение при сохранении.</div>
-  <div id="auto-warning" class="result fail" hidden></div>
-
-  <h2 id="glossary-section">Глоссарий</h2>
-  <div class="field">
-    <div class="inline" style="align-items: center; margin-bottom: 8px">
-      <select id="glossary-select" style="flex: 1"></select>
-      <button id="glossary-clear" type="button" hidden>Удалить все термины сайта</button>
-    </div>
-    <div id="glossary-scope" class="hint" style="margin: 0 0 8px"></div>
-    <div id="glossary-rows"></div>
-    <div class="toolbar">
-      <button id="glossary-add" type="button">Добавить термин</button>
-      <button id="glossary-import" type="button">Импорт CSV</button>
-      <button id="glossary-export" type="button">Экспорт CSV</button>
-      <input id="glossary-file" type="file" accept=".csv,text/csv,text/plain" hidden>
-      <span id="glossary-info" class="hint" style="margin: 0"></span>
-    </div>
-    <div class="hint">CSV: две колонки — термин и перевод, через запятую или точку с запятой. При импорте совпадающие термины заменяются.</div>
-  </div>
-
-  <h2>Горячая клавиша</h2>
-  <div class="field">
-    <div>Перевести страницу / показать оригинал: <kbd id="shortcut">Alt+T</kbd></div>
-    <div>Перевести текст в поле ввода: <kbd id="input-shortcut">Alt+I</kbd></div>
-    <div class="hint">Изменить: <a id="open-shortcuts" href="#">chrome://extensions/shortcuts</a></div>
-  </div>
-
-  <div class="save-bar">
-    <button id="save" type="button">Сохранить</button>
-    <span id="saved" hidden>Сохранено</span>
-  </div>
-
-  <script type="module" src="options.js"></script>
+<script type="module" src="options.js"></script>
 </body>
 </html>

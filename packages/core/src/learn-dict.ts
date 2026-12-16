@@ -190,7 +190,7 @@ export class Dictionary<E> {
     } catch {
       throw new DictFormatError('Файл словаря повреждён: нет заголовка.');
     }
-    if (header.format !== DICT_FORMAT) throw new DictFormatError('Это не файл словаря LM Translate.');
+    if (header.format !== DICT_FORMAT) throw new DictFormatError('Это не файл словаря Metaphrast.');
     if (header.version !== DICT_VERSION) throw new DictFormatError(`Версия словаря ${header.version}, нужна ${DICT_VERSION}: пересоберите (npm run dict).`);
     this.header = header;
 

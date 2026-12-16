@@ -100,7 +100,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   // Пусто: Hy-MT3-7B справляется с пересказом и вопросами, а вторая модель в 16 ГБ — переключение (шаг 6).
   assistantModel: '',
   assistantLength: 'short',
-  ankiDeck: 'LM Translate',
+  ankiDeck: 'Metaphrast',
   rubyScale: 50,
   // Замер шага 8: без глоссария термины курса переводятся по-разному, а Claude становится «Клодом».
   presetGlossary: true,

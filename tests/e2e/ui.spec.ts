@@ -146,3 +146,118 @@ test('карточка выделенного на странице — в то�
   await expect(page.locator('lmt-selection-card .title')).toHaveText('Metaphrast');
   await expect(card).toHaveCSS('background-color', 'rgb(22, 24, 28)');
 });
+
+// ---------- Настройки (часть В) ----------
+
+async function openOptions(harness: Parameters<Parameters<typeof test>[2]>[0]['harness'], hash = ''): Promise<Page> {
+  const { context, sw } = harness;
+  const extensionId = new URL((await sw()).url()).host;
+  const options = await context.newPage();
+  await options.goto(`chrome-extension://${extensionId}/options.html${hash}`);
+  await expect(options.locator('#check-result')).toContainText('Соединение есть');
+  return options;
+}
+
+async function syncSettings(harness: Parameters<Parameters<typeof test>[2]>[0]['harness'], keys: string[]) {
+  return (await harness.sw()).evaluate((k) => chrome.storage.sync.get(k), keys);
+}
+
+test('настройки: разделы слева, раздел в адресе, по одному на экране', async ({ harness }) => {
+  const options = await openOptions(harness);
+  await expect(options.locator('#section-general')).toBeVisible();
+  await expect(options.locator('main section:visible')).toHaveCount(1);
+  await expect(options.locator('nav a[aria-current="page"]')).toHaveText('Основное');
+
+  await options.locator('nav a', { hasText: 'Для опытных' }).click();
+  await expect(options.locator('#section-advanced')).toBeVisible();
+  await expect(options.locator('#section-general')).toBeHidden();
+  await expect(options.locator('nav a[aria-current="page"]')).toHaveText('Для опытных');
+  expect(new URL(options.url()).hash).toBe('#advanced');
+
+  await options.reload();
+  await expect(options.locator('#section-advanced')).toBeVisible();
+  await expect(options.locator('main section:visible')).toHaveCount(1);
+
+  // «?» раскрывает подробности.
+  const help = options.locator('#section-advanced button.help[aria-controls="more-concurrency"]');
+  await expect(options.locator('#more-concurrency')).toBeHidden();
+  await help.click();
+  await expect(options.locator('#more-concurrency')).toBeVisible();
+  await expect(help).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('настройки сохраняются сразу, без кнопки «Сохранить»', async ({ harness }) => {
+  const options = await openOptions(harness, '#translation');
+  await expect(options.locator('#save')).toBeHidden();
+
+  await options.locator('#label-hints').click();
+  await expect(options.locator('#saved')).toBeVisible();
+  await expect.poll(async () => (await syncSettings(harness, ['labelHints'])).labelHints).toBe(false);
+
+  await options.locator('#display-mode button[data-value="dual"]').click();
+  await expect(options.locator('#display-mode button[data-value="dual"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(async () => (await syncSettings(harness, ['displayMode'])).displayMode).toBe('dual');
+
+  await options.locator('#default-style button', { hasText: 'Точный' }).click();
+  await expect.poll(async () => (await syncSettings(harness, ['style'])).style).toBe('precise');
+
+  // Поле текста — сохраняется, пока печатают.
+  await options.locator('nav a', { hasText: 'Изучение языка' }).click();
+  await options.locator('#anki-deck').fill('Японский');
+  await expect.poll(async () => (await syncSettings(harness, ['ankiDeck'])).ankiDeck).toBe('Японский');
+
+  // Неверный адрес сервера не сохраняется.
+  await options.locator('nav a', { hasText: 'Основное' }).click();
+  const before = (await syncSettings(harness, ['serverUrl'])).serverUrl;
+  await options.locator('#server-url').fill('не адрес');
+  await options.locator('#server-url').press('Enter');
+  await expect(options.locator('#check-result')).toContainText('Некорректный адрес');
+  expect((await syncSettings(harness, ['serverUrl'])).serverUrl).toBe(before);
+
+  // После перезагрузки — то же, что выбрали.
+  await options.goto(options.url().replace(/#.*$/, '#translation'));
+  await expect(options.locator('#label-hints')).not.toBeChecked();
+  await expect(options.locator('#display-mode button[data-value="dual"]')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('настройки: языки автоперевода — поиск и фишки вместо флажков', async ({ harness }) => {
+  const options = await openOptions(harness, '#sites');
+  await expect(options.locator('#auto-langs .chip')).toHaveCount(0);
+
+  await options.locator('#auto-lang-search').fill('япо');
+  await expect(options.locator('#auto-lang-matches .chip')).toHaveText(['Японский']);
+  await options.locator('#auto-lang-matches .chip').click();
+  await expect(options.locator('#auto-langs .chip')).toHaveText(['Японский']);
+  await expect(options.locator('#auto-lang-search')).toHaveValue('');
+
+  await options.locator('#auto-lang-search').fill('нем');
+  await options.locator('#auto-lang-search').press('Enter');
+  await expect(options.locator('#auto-langs .chip')).toHaveText(['Японский', 'Немецкий']);
+  await expect.poll(async () => (await syncSettings(harness, ['autoLangs'])).autoLangs).toEqual(['ja', 'de']);
+
+  // Выбранный язык больше не предлагается; клик по фишке убирает язык.
+  await options.locator('#auto-lang-search').fill('япо');
+  await expect(options.locator('#auto-lang-matches .chip')).toHaveCount(0);
+  await options.locator('#auto-langs .chip', { hasText: 'Японский' }).click();
+  await expect.poll(async () => (await syncSettings(harness, ['autoLangs'])).autoLangs).toEqual(['de']);
+
+  // Домены: сохраняются разобранными, поле приводится к списку.
+  await options.locator('#never-sites').fill('https://GitHub.com/x\ngithub.com');
+  await options.locator('#auto-lang-search').click();
+  await expect.poll(async () => (await syncSettings(harness, ['neverSites'])).neverSites).toEqual(['github.com']);
+  await expect(options.locator('#never-sites')).toHaveValue('github.com');
+});
+
+test('настройки: тёмная тема без светлых пятен', async ({ harness }) => {
+  const options = await openOptions(harness);
+  await options.emulateMedia({ colorScheme: 'dark' });
+  await expect(options.locator('body')).toHaveCSS('background-color', 'rgb(30, 33, 38)');
+  for (const hash of ['#general', '#translation', '#glossary', '#advanced']) {
+    await options.evaluate((h) => (location.hash = h), hash);
+    const bgs = await backgrounds(options, ['body', 'nav', 'main', 'section', '.group', 'select', 'input', 'textarea', '.seg']);
+    expect(Object.keys(bgs).length).toBeGreaterThan(2);
+    for (const [where, bg] of Object.entries(bgs)) {
+      expect(luminance(bg), `${hash} ${where}: ${bg}`).toBeLessThan(0.05);
+    }
+  }
+});
