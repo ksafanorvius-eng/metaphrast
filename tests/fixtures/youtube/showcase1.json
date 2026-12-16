@@ -1,0 +1,94 @@
+{
+"events": [
+{
+"tStartMs": 0,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "Every evening at six,"
+}
+]
+},
+{
+"tStartMs": 2500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "the keeper climbs one hundred and twelve steps."
+}
+]
+},
+{
+"tStartMs": 8000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "The lamp was built in 1891,"
+}
+]
+},
+{
+"tStartMs": 10500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "and it has never missed a single night."
+}
+]
+},
+{
+"tStartMs": 16000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "In a storm, the light can be seen"
+}
+]
+},
+{
+"tStartMs": 18500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "from almost forty kilometres away."
+}
+]
+},
+{
+"tStartMs": 24000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "Most ships today rely on satellites,"
+}
+]
+},
+{
+"tStartMs": 26500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "but captains still look for the beam."
+}
+]
+},
+{
+"tStartMs": 32000,
+"dDurationMs": 2500,
+"segs": [
+{
+"utf8": "When the fog rolls in,"
+}
+]
+},
+{
+"tStartMs": 34500,
+"dDurationMs": 4000,
+"segs": [
+{
+"utf8": "the old bell rings every thirty seconds."
+}
+]
+}
+]
+}

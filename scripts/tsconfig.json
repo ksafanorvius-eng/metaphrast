@@ -4,5 +4,7 @@
   "compilerOptions": {
     "types": ["node", "chrome"]
   },
-  "include": ["."]
+  "include": ["."],
+  // Витрина — сценарий Playwright, проверяется в tsconfig.node.json.
+  "exclude": ["showcase"]
 }

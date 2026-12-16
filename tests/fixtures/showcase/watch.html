@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>The last lighthouse keeper — video</title>
+  <!-- Демо-страница для снимков витрины (npm run showcase): имитация плеера из tests/fixtures/youtube/watch.html
+       (та же разметка и тот же скрипт), только оформление другое. Фильм и субтитры вымышленные. -->
+  <style>
+    body { font: 15px/1.5 system-ui, sans-serif; margin: 0; background: #0f0f12; color: #e9e9ee; }
+    header { display: flex; align-items: center; gap: 12px; padding: 14px 28px; border-bottom: 1px solid #23232a; }
+    header .logo { font-weight: 800; font-size: 19px; color: #ff6b4a; letter-spacing: -.02em; }
+    header .search { margin-left: 40px; width: 420px; height: 34px; border-radius: 17px; background: #1c1c22; border: 1px solid #2c2c34; }
+    main { padding: 16px 28px; }
+    #movie_player { position: relative; width: 860px; height: 484px; border-radius: 12px; overflow: hidden;
+      background:
+        radial-gradient(circle at 72% 30%, rgba(255,236,170,.95) 0 10px, rgba(255,214,120,.35) 11px 60px, transparent 61px),
+        linear-gradient(170deg, transparent 0 62%, #1b2a3a 62.2% 100%),
+        linear-gradient(180deg, #2c3e66 0%, #b5657a 46%, #f0a868 62%, #f0a868 100%); }
+    #movie_player::after { content: ''; position: absolute; left: 70.4%; top: 33%; width: 26px; height: 210px;
+      background: linear-gradient(90deg, #e9e4dc, #b9b2a8); clip-path: polygon(20% 0, 80% 0, 100% 100%, 0 100%); }
+    video { width: 100%; height: 100%; opacity: 0; }
+    .ytp-caption-window-container { position: absolute; bottom: 40px; left: 0; right: 0; text-align: center; color: #fff; z-index: 2; }
+    .ytp-caption-segment { background: rgba(0,0,0,.75); padding: 2px 6px; font-size: 22px; }
+    .ytp-subtitles-button { position: absolute; right: 12px; bottom: 10px; z-index: 2; background: #000a; color: #fff;
+      border: 1px solid #fff6; border-radius: 4px; }
+    h1 { font-size: 22px; margin: 16px 0 4px; }
+    #description { color: #a3a3ad; margin: 0; }
+  </style>
+</head>
+<body>
+  <header><span class="logo">&#9654; Streamline</span><span class="search"></span></header>
+  <main>
+  <div id="movie_player">
+    <video></video>
+    <div class="ytp-caption-window-container"><span class="ytp-caption-segment" id="native">native captions</span></div>
+    <button class="ytp-subtitles-button" aria-pressed="false" type="button">CC</button>
+  </div>
+  <h1 id="title">The last lighthouse keeper</h1>
+  <p id="description">A short documentary about the people who still keep the old lights burning · 128K views</p>
+  </main>
+  <script>
+    // Настоящее медиа (тишина, 12 минут), чтобы время и перемотка были настоящими: расширение читает
+    // currentTime из своего изолированного мира, подмена свойства скриптом страницы там не видна.
+    const video = document.querySelector('video');
+    const RATE = 4000;
+    const SECONDS = 720;
+    const wav = new DataView(new ArrayBuffer(44 + RATE * SECONDS));
+    const ascii = (offset, text) => [...text].forEach((c, i) => wav.setUint8(offset + i, c.charCodeAt(0)));
+    ascii(0, 'RIFF'); wav.setUint32(4, 36 + RATE * SECONDS, true); ascii(8, 'WAVE'); ascii(12, 'fmt ');
+    wav.setUint32(16, 16, true); wav.setUint16(20, 1, true); wav.setUint16(22, 1, true); wav.setUint32(24, RATE, true);
+    wav.setUint32(28, RATE, true); wav.setUint16(32, 1, true); wav.setUint16(34, 8, true); ascii(36, 'data');
+    wav.setUint32(40, RATE * SECONDS, true);
+    for (let i = 44; i < wav.byteLength; i++) wav.setUint8(i, 128);
+    video.src = URL.createObjectURL(new Blob([wav.buffer], { type: 'audio/wav' }));
+    const ready = new Promise((resolve) => video.addEventListener('loadedmetadata', resolve, { once: true }));
+    window.__seek = async (seconds) => {
+      await ready;
+      await new Promise((resolve) => {
+        video.addEventListener('seeked', resolve, { once: true });
+        video.currentTime = seconds;
+      });
+    };
+
+    const cc = document.querySelector('.ytp-subtitles-button');
+    const videoId = () => new URLSearchParams(location.search).get('v') ?? '';
+    const setupButton = () => {
+      if (videoId().startsWith('nosubs')) cc.setAttribute('aria-disabled', 'true');
+      else cc.removeAttribute('aria-disabled');
+    };
+    setupButton();
+
+    /** Как плеер: дорожка запрашивается с токеном; автоматические — через XMLHttpRequest, ручные — через fetch. */
+    function loadCaptions() {
+      const id = videoId();
+      const asr = id.startsWith('asr');
+      // autoru*: интерфейс YouTube на русском — плеер сам выбирает русскую автоматическую дорожку (перевод YouTube).
+      const autoRu = id.startsWith('autoru');
+      const url = autoRu
+        ? `/api/timedtext?v=${id}&kind=asr&lang=ru&variant=timing-optimized&fmt=json3&pot=TOKEN`
+        : `/api/timedtext?v=${id}&lang=en${asr ? '&kind=asr' : ''}&fmt=json3&pot=TOKEN`;
+      if (asr || autoRu) {
+        const xhr = new XMLHttpRequest();
+        xhr.open('GET', url);
+        xhr.send();
+      } else {
+        fetch(url).then((r) => r.text());
+      }
+    }
+
+    /** Как getPlayerResponse() плеера YouTube: список дорожек (только у autoru*, у остальных — как раньше, без него). */
+    document.getElementById('movie_player').getPlayerResponse = () => {
+      const id = videoId();
+      if (!id.startsWith('autoru')) return undefined;
+      return {
+        videoDetails: { videoId: id },
+        captions: { playerCaptionsTracklistRenderer: { captionTracks: [
+          { baseUrl: `/api/timedtext?v=${id}&caps=asr&kind=asr&lang=en&variant=unified`, languageCode: 'en', kind: 'asr' },
+          { baseUrl: `/api/timedtext?v=${id}&caps=asr&kind=asr&lang=ru&variant=timing-optimized`, languageCode: 'ru', kind: 'asr' },
+        ] } },
+      };
+    };
+
+    cc.addEventListener('click', () => {
+      if (cc.getAttribute('aria-disabled') === 'true') return;
+      const on = cc.getAttribute('aria-pressed') !== 'true';
+      cc.setAttribute('aria-pressed', String(on));
+      if (on) loadCaptions();
+    });
+
+    /** Переход к другому видео без перезагрузки, как в YouTube. */
+    window.__navigate = (id) => {
+      history.pushState(null, '', `?v=${id}`);
+      video.currentTime = 0;
+      setupButton();
+      if (cc.getAttribute('aria-pressed') === 'true') loadCaptions();
+      document.dispatchEvent(new Event('yt-navigate-finish'));
+    };
+  </script>
+</body>
+</html>

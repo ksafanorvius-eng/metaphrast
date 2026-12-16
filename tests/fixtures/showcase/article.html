@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>The quiet return of the desk computer — Fieldnotes</title>
+  <!-- Демо-страница для снимков витрины (npm run showcase, ROADMAP шаг 11, часть Е).
+       Блог и текст вымышленные, написаны для проекта. -->
+  <style>
+    :root { --ink: #1d2330; --muted: #677084; --line: #e5e8ef; --brand: #c2532d; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 18px/1.65 Georgia, 'Times New Roman', serif; color: var(--ink); background: #fbfaf7; }
+    header { font: 15px/1 system-ui, sans-serif; display: flex; align-items: center; gap: 28px; padding: 18px 48px;
+      border-bottom: 1px solid var(--line); background: #fff; }
+    header .logo { font: 700 20px/1 Georgia, serif; color: var(--brand); margin-right: auto; }
+    header a { color: var(--muted); text-decoration: none; }
+    main { max-width: 700px; margin: 0 auto; padding: 36px 24px 80px; }
+    .kicker { font: 600 13px/1 system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--brand); }
+    h1 { font-size: 40px; line-height: 1.15; margin: 12px 0 14px; }
+    .meta { font: 14px/1.4 system-ui, sans-serif; color: var(--muted); margin-bottom: 28px; }
+    h2 { font-size: 25px; margin: 36px 0 8px; }
+    a { color: var(--brand); }
+    code { font: 15px/1 Consolas, monospace; background: #efece4; padding: 2px 5px; border-radius: 4px; }
+    blockquote { margin: 26px 0; padding: 4px 0 4px 22px; border-left: 3px solid var(--brand); font-style: italic; color: #3b4252; }
+    .lead { font-size: 21px; color: #333a48; }
+  </style>
+</head>
+<body>
+  <header>
+    <span class="logo">Fieldnotes</span>
+    <a href="#">Essays</a><a href="#">Tools</a><a href="#">Archive</a><a href="#">About</a>
+  </header>
+  <main>
+    <div class="kicker">Essay · Local AI</div>
+    <h1>The quiet return of the desk computer</h1>
+    <div class="meta">By Elena Marsh · December 9, 2026 · 6 min read</div>
+
+    <p class="lead">For a decade we sent every question to a data center. Now a graphics card under the desk can
+      read, summarize and translate on its own — and it never has to tell anyone what you were reading.</p>
+
+    <p>When I first ran a language model on my own machine, I expected a toy. It took a few minutes to download,
+      started in seconds, and then translated a long technical article <b>faster than I could scroll</b>. Nothing
+      left the room: no account, no quota, no privacy policy to read.</p>
+
+    <h2>Small models got good</h2>
+    <p>The models that matter here are not the giants. A translation model with seven billion parameters fits in
+      the memory of an ordinary gaming card, and on everyday text it holds its own against services that cost money
+      every month. Tools like <a href="#">LM Studio</a> and <a href="#">Ollama</a> turn it into a local server with
+      one click, and any program can talk to it at <code>localhost</code>.</p>
+
+    <blockquote>The interesting question is no longer whether a home computer can do this, but what we build once
+      it can.</blockquote>
+
+    <h2>What changes when it is yours</h2>
+    <p>Speed is nice, but control is the real gift. You choose the model, the style and the glossary. A name in a
+      novel is spelled the same way in every chapter. A term in your company's documentation is translated the way
+      your team agreed, not the way a stranger's algorithm guessed last Tuesday.</p>
+
+    <p>There are trade-offs, of course. The card is loud under load, and a laptop without a good GPU will struggle.
+      But for anyone who reads in a second language every day, the old desk computer has quietly become the most
+      private translator they have ever owned.</p>
+  </main>
+</body>
+</html>
