@@ -2,7 +2,7 @@
  * «Мои слова» (ROADMAP шаг 7) в chrome.storage.local: сохраняет карточка слова на странице,
  * показывает и экспортирует боковая панель. Как слово добавляется — addToVocab из ядра.
  */
-import { addToVocab, type VocabEntry } from '@lm-translate/core';
+import { addToVocab, type VocabEntry } from '@metaphrast/core';
 
 export const VOCAB_KEY = 'vocab';
 /** Когда был последний экспорт в Anki (мс): «только новые» — слова, изменённые после него. */

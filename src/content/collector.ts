@@ -6,7 +6,7 @@
  * с текстом, ссылками и абзацем ниже. Подряд идущие текст и inline-элементы в нём собираются
  * в «прогон» и переводятся одним блоком; перед переводом прогон оборачивается в span (wrapRun).
  */
-import { hasLetters, isAlreadyInLanguage } from '@lm-translate/core';
+import { hasLetters, isAlreadyInLanguage } from '@metaphrast/core';
 
 export interface Block {
   /** Элемент блока; для прогона — его родитель (до оборачивания). */

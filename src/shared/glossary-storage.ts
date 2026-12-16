@@ -1,9 +1,9 @@
 /**
- * Хранение глоссариев в chrome.storage.local (логика глоссария — в @lm-translate/core):
+ * Хранение глоссариев в chrome.storage.local (логика глоссария — в @metaphrast/core):
  * общий (ключ `glossary`) и глоссарии сайтов (`glossary:site:<домен>`, ROADMAP шаг 3).
  * Черновик найденных имён до правки пользователем — в chrome.storage.session.
  */
-import { cleanGlossary, withPreset, type GlossaryEntry } from '@lm-translate/core';
+import { cleanGlossary, withPreset, type GlossaryEntry } from '@metaphrast/core';
 
 export const GLOSSARY_KEY = 'glossary';
 export const SITE_GLOSSARY_PREFIX = 'glossary:site:';

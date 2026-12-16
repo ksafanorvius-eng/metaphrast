@@ -4,7 +4,7 @@
  * в памяти, пока жив service worker (≈ 0,4 с и ≈ 60 МБ для японского — docs/steps/step-7.md).
  * Без файла словаря режим изучения работает без чтений: только через модель.
  */
-import { parseJaDictionary, parseZhDictionary, type DictHeader, type DictLang, type JaDictionary, type ZhDictionary } from '@lm-translate/core';
+import { parseJaDictionary, parseZhDictionary, type DictHeader, type DictLang, type JaDictionary, type ZhDictionary } from '@metaphrast/core';
 import type { DictInfo } from '../shared/messages';
 
 const LOG = '[Metaphrast]';

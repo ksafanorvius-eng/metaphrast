@@ -14,7 +14,7 @@ import {
   isStyleId,
   resolveProfile,
   type GlossaryEntry,
-} from '@lm-translate/core';
+} from '@metaphrast/core';
 import {
   clearGlossaryDraft,
   getGlossary,

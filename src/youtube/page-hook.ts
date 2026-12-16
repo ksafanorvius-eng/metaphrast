@@ -7,7 +7,7 @@
  * в памяти страницы, чтобы content script, загруженный позже, мог попросить их ещё раз (replay).
  * Скрипт ничего не отправляет по сети и не меняет ответы плеера.
  */
-import type { CaptionTrack } from '@lm-translate/core';
+import type { CaptionTrack } from '@metaphrast/core';
 import { HOOK_SOURCE, CONTENT_SOURCE, isCaptionUrl, type HookMessage, type HookReadyMessage } from './protocol';
 
 interface PlayerResponse {

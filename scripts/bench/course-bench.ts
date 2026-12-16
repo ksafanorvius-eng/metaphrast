@@ -28,7 +28,7 @@ import {
   type BatchResult,
   type GlossaryEntry,
   type ModelProfile,
-} from '@lm-translate/core';
+} from '@metaphrast/core';
 import { collectBlocks, wrapRun } from '../../src/content/collector';
 import { HINT_CLASS, buildTranslation, segment, type Segment } from '../../src/content/segmenter';
 

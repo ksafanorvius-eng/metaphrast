@@ -1,5 +1,5 @@
 import { BUILD_ID } from '../shared/build';
-import { LANGUAGES, STYLES, STYLE_IDS, isStyleId, normalizeLangCode } from '@lm-translate/core';
+import { LANGUAGES, STYLES, STYLE_IDS, isStyleId, normalizeLangCode } from '@metaphrast/core';
 import { sendToBackground, type ProgressMessage, type TermsStatusMessage } from '../shared/messages';
 import type { SubtitleStatus } from '../shared/types';
 import {
@@ -517,7 +517,7 @@ assistantButton.addEventListener('click', () => {
   if (windowId === null) return;
   chrome.sidePanel.open({ windowId }).then(
     () => window.close(),
-    (err: unknown) => console.warn('[lm-translate] Панель не открылась:', err),
+    (err: unknown) => console.warn('[Metaphrast] Панель не открылась:', err),
   );
 });
 

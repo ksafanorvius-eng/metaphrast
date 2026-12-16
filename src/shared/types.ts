@@ -1,4 +1,4 @@
-import type { ModelInfo } from '@lm-translate/core';
+import type { ModelInfo } from '@metaphrast/core';
 
 /** Состояние соединения с сервером модели. */
 export interface ConnectionStatus {

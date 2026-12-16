@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Режим изучения на странице (ROADMAP шаг 7): текст абзаца под кликом, карточка слова, сохранение, «Слова». */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { VocabEntry, WordInfo } from '@lm-translate/core';
+import type { VocabEntry, WordInfo } from '@metaphrast/core';
 import { LearnMode, paragraphAt, scriptLang } from '../../src/content/learn-mode';
 import { WordCard } from '../../src/content/word-card';
 import type { ContentToWorker } from '../../src/shared/messages';

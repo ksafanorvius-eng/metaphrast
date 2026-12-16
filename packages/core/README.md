@@ -1,6 +1,6 @@
-# @lm-translate/core
+# @metaphrast/core
 
-Движок перевода LM Translate без Chrome и DOM. Его используют service worker и content script расширения и скрипт замеров (`npm run bench`). Позже на нём будут работать субтитры, боковая панель и CLI для книг (см. `docs/ROADMAP.md`).
+Движок перевода Metaphrast без Chrome и DOM. Его используют service worker и content script расширения и скрипт замеров (`npm run bench`). Позже на нём будут работать субтитры, боковая панель и CLI для книг (см. `docs/ROADMAP.md`).
 
 Пакет приватный и подключается через npm workspaces. Отдельной сборки нет: потребитель (esbuild, Vitest) собирает исходники TS из `src/`. Синтаксис TS — только стираемый (`erasableSyntaxOnly`), поэтому ядро можно запускать и в Node с вырезанием типов.
 

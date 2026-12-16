@@ -46,7 +46,7 @@ import {
   type ModelProfile,
   type StyleId,
   type TranslateContext,
-} from '@lm-translate/core';
+} from '@metaphrast/core';
 import { collectBlocks, wrapRun } from '../../src/content/collector';
 import { runAssistantBench } from './assistant-bench';
 import { runCourseBench } from './course-bench';

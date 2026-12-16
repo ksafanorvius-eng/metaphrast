@@ -64,7 +64,7 @@ describe('экспорт в Anki', () => {
     const [front, back, tags] = line.split('\t');
     expect(front).toBe('<ruby>暮<rt>く</rt></ruby>らす');
     expect(back).toBe('<b>жить</b><br><small>зарабатывать на жизнь</small><hr>祖父と<b>暮らしている</b>。<br><i>Живу с дедом.</i>');
-    expect(tags).toBe('lm-translate ja');
+    expect(tags).toBe('metaphrast ja');
   });
 
   it('без ruby — чтение под словом', () => {

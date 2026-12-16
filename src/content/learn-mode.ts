@@ -6,7 +6,7 @@
  * - Слово подсвечивается через CSS Custom Highlight API: в DOM страницы ничего не вставляется.
  * - Разбор делает service worker (словарь и модель); карточка заполняется по мере ответов.
  */
-import { normalizeLangCode, rubyFor, vocabId, type VocabEntry, type WordInfo } from '@lm-translate/core';
+import { normalizeLangCode, rubyFor, vocabId, type VocabEntry, type WordInfo } from '@metaphrast/core';
 import type { ContentToWorker, LearnMoreResultMessage, LearnUpdateMessage, LearnWordMessage } from '../shared/messages';
 import { saveWord } from '../shared/vocab-storage';
 import { WordCard } from './word-card';
@@ -25,7 +25,7 @@ const BADGE_CSS = `
 .off:focus-visible { outline: 2px solid var(--accent-text); }
 `;
 
-const LOG = '[lm-translate]';
+const LOG = '[Metaphrast]';
 
 /** Строчные элементы: абзац — ближайший предок не из них. */
 const INLINE = new Set(

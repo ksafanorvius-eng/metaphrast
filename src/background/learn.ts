@@ -32,12 +32,12 @@ import {
   type TaskQueue,
   type TranslationCache,
   type WordInfo,
-} from '@lm-translate/core';
+} from '@metaphrast/core';
 import type { LearnLookupMessage, RubyRequestMessage, WorkerToContent } from '../shared/messages';
 import { clampConcurrency, getSettings, type Settings } from '../shared/settings';
 import { getJaDictionary, getZhDictionary } from './dictionaries';
 
-const LOG = '[lm-translate]';
+const LOG = '[Metaphrast]';
 
 export interface LearnDeps {
   queue: TaskQueue<chrome.runtime.Port | string>;

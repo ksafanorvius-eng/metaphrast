@@ -9,7 +9,7 @@
  * Метки переносят те же самые элементы (ссылка остаётся той же ссылкой с обработчиками),
  * текст внутри — новые текстовые узлы.
  */
-import { hasLetters, hasMarkerLikeText, tokenize, validateMarkers } from '@lm-translate/core';
+import { hasLetters, hasMarkerLikeText, tokenize, validateMarkers } from '@metaphrast/core';
 
 export interface Segment {
   /** Текст для модели, с метками. */

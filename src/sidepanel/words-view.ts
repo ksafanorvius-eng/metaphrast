@@ -2,7 +2,7 @@
  * Вкладка «Слова» боковой панели (ROADMAP шаг 7): сохранённые слова, поиск, удаление, экспорт в Anki
  * и кнопка режима изучения для текущей вкладки. Всё показывается элементами DOM и textContent.
  */
-import { ankiExport, getLanguage, type VocabEntry } from '@lm-translate/core';
+import { ankiExport, getLanguage, type VocabEntry } from '@metaphrast/core';
 import { appendRuby } from '../shared/ruby-dom';
 import type { ProgressMessage } from '../shared/messages';
 import { getSettings } from '../shared/settings';

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Фуригана и пиньинь на странице (ROADMAP шаг 7, часть В): расстановка <ruby> и точный возврат страницы. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { RubySpan } from '@lm-translate/core';
+import type { RubySpan } from '@metaphrast/core';
 import { applySpans, blockText, blocksWithHan, RubyMode, undoSpans } from '../../src/content/ruby';
 
 afterEach(() => {

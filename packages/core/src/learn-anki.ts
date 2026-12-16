@@ -130,7 +130,7 @@ export function ankiExport(entries: readonly VocabEntry[], options: AnkiOptions)
     const sensesHtml = others.length > 0 ? `<br><small>${others.map(escapeHtml).join('; ')}</small>` : '';
     const examples = entry.examples.map(exampleHtml).join('<hr>');
     const back = `${meaning}${sensesHtml}${examples ? `<hr>${examples}` : ''}`;
-    lines.push([field(front + reading), field(back), field(`lm-translate ${tag(entry.lang)}`)].join('\t'));
+    lines.push([field(front + reading), field(back), field(`metaphrast ${tag(entry.lang)}`)].join('\t'));
   }
   return `${lines.join('\n')}\n`;
 }

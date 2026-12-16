@@ -5,7 +5,7 @@
  *
  * sidepanel.html?tabId=N — панель для конкретной вкладки, не следующая за активной (для тестов).
  */
-import type { AnswerLength, AssistantTask } from '@lm-translate/core';
+import type { AnswerLength, AssistantTask } from '@metaphrast/core';
 import {
   PANEL_PENDING_KEY,
   PANEL_PORT_NAME,

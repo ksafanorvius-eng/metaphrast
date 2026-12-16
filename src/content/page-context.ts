@@ -2,7 +2,7 @@
  * Текст страницы для помощника (ROADMAP шаг 6): абзацы по порядку документа, какие из них на экране,
  * где выделение. Уже переведённые блоки отдаются в оригинале (текст из сегмента), остальные — как есть.
  */
-import { stripMarkers, UNKNOWN_LANG } from '@lm-translate/core';
+import { stripMarkers, UNKNOWN_LANG } from '@metaphrast/core';
 import { collectBlocks, normalizeText } from './collector';
 
 export interface ContextBlock {

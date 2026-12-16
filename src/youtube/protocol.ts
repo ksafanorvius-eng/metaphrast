@@ -1,5 +1,5 @@
 /** Сообщения между скриптом перехвата (MAIN world) и content script — через window.postMessage. */
-import type { CaptionTrack } from '@lm-translate/core';
+import type { CaptionTrack } from '@metaphrast/core';
 
 export const HOOK_SOURCE = 'lmt-youtube';
 export const CONTENT_SOURCE = 'lmt-youtube-content';

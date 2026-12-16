@@ -13,7 +13,7 @@ function code(file: string): string {
     .replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
 }
 
-describe('граница @lm-translate/core', () => {
+describe('граница @metaphrast/core', () => {
   it('файлы на месте', () => {
     expect(files).toContain('index.ts');
     expect(files.length).toBeGreaterThan(5);

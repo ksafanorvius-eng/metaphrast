@@ -9,12 +9,12 @@
  * Порядок как у перевода: сначала абзацы на экране и на экран ниже, остальные — по прокрутке,
  * новые на странице (ленты, SPA) — по мере появления.
  */
-import { normalizeLangCode, type RubySpan } from '@lm-translate/core';
+import { normalizeLangCode, type RubySpan } from '@metaphrast/core';
 import { blockOf, scriptLang } from './learn-mode';
 import { DomWatcher, isNearViewport, NEAR_ROOT_MARGIN } from './observers';
 import type { RubyStatus } from '../shared/types';
 
-const LOG = '[lm-translate]';
+const LOG = '[Metaphrast]';
 
 export const RUBY_CLASS = 'lmt-ruby';
 

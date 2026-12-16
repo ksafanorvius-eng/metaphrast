@@ -110,7 +110,7 @@ async function withRetry<T>(delays: readonly number[], signal: AbortSignal | und
     } catch (err) {
       const delay = delays[attempt];
       if (delay === undefined || !isRetryable(err)) throw err;
-      console.warn(`[lm-translate] ${(err as Error).message} Повтор через ${delay / 1000} с.`);
+      console.warn(`[Metaphrast] ${(err as Error).message} Повтор через ${delay / 1000} с.`);
       await sleep(delay, signal);
     }
   }
@@ -468,7 +468,7 @@ export async function translateBatch(items: readonly BatchItem[], ctx: Translate
     if (retry.text !== undefined && validateMarkers(item.text, retry.text)) {
       deliver(item.id, retry.text, false);
     } else {
-      console.info('[lm-translate] Метки потеряны и после повтора, вставляю простой текст:', item.text);
+      console.info('[Metaphrast] Метки потеряны и после повтора, вставляю простой текст:', item.text);
       deliver(item.id, plainFallback(item.text, retry.text ?? text), true);
     }
   }
@@ -515,7 +515,7 @@ async function translateDelimited(items: readonly BatchItem[], ctx: TranslateCon
   } catch (err) {
     if (!isContextOverflow(err) || items.length === 1) throw err;
     // Пачка не поместилась в контекст (например, контекст делится между параллельными запросами) — делим пополам.
-    console.warn('[lm-translate] Пачка не помещается в контекст модели. Делю пачку пополам.');
+    console.warn('[Metaphrast] Пачка не помещается в контекст модели. Делю пачку пополам.');
     return translateHalves(items, ctx, emit, translateDelimited);
   }
 
@@ -534,7 +534,7 @@ async function translateDelimited(items: readonly BatchItem[], ctx: TranslateCon
   }
   // Модель сломала разделители — делим пачку пополам и переводим половины заново, вплоть до одиночных блоков.
   // Уже показанные части будут перезаписаны.
-  console.warn(`[lm-translate] Ожидалось частей: ${items.length}, получено: ${parts.length}. Делю пачку пополам.`);
+  console.warn(`[Metaphrast] Ожидалось частей: ${items.length}, получено: ${parts.length}. Делю пачку пополам.`);
   await translateHalves(items, ctx, emit, translateDelimited);
 }
 
@@ -582,7 +582,7 @@ async function translateJson(
     raw = await chatCompletion(ctx.baseUrl, body, ctx);
   } catch (err) {
     if (!isContextOverflow(err) || items.length === 1) throw err;
-    console.warn('[lm-translate] Пачка не помещается в контекст модели. Делю пачку пополам.');
+    console.warn('[Metaphrast] Пачка не помещается в контекст модели. Делю пачку пополам.');
     return translateHalves(items, ctx, emit, (half, c, e) => translateJson(half, c, e, retryMissing));
   }
   const translated = parseJsonItems(stripThink(raw));

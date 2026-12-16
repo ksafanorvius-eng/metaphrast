@@ -1,7 +1,7 @@
 /**
  * Логика страницы настроек без DOM (ROADMAP шаг 10, часть В): разделы, разбор доменов, поиск языка.
  */
-import { LANGUAGES, type Language } from '@lm-translate/core';
+import { LANGUAGES, type Language } from '@metaphrast/core';
 import { normalizeHost } from '../shared/settings';
 
 /** Разделы настроек в порядке навигации. */

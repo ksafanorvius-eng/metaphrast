@@ -8,12 +8,12 @@
  */
 import { RUN_ATTR, TRANSLATION_CLASS, unwrapRun } from './collector';
 import { buildTranslation, restoreOriginal, type Segment } from './segmenter';
-import { plainFallback } from '@lm-translate/core';
+import { plainFallback } from '@metaphrast/core';
 import type { DisplayMode } from '../shared/settings';
 
 export const PENDING_CLASS = 'lmt-pending';
 export const ID_ATTR = 'data-lmt-id';
-const LOG = '[lm-translate]';
+const LOG = '[Metaphrast]';
 
 /**
  * Теги, рядом с которыми можно поставить такой же элемент с переводом.

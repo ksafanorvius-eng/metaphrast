@@ -19,7 +19,7 @@ import {
   type ModelProfile,
   type StyleId,
   type WorkItem,
-} from '@lm-translate/core';
+} from '@metaphrast/core';
 import { BUILD_ID } from '../shared/build';
 import { attachPanelPort, preparePending, type AssistantDeps } from './assistant';
 import { dictionaryInfo } from './dictionaries';
@@ -63,7 +63,7 @@ import {
 } from '../shared/settings';
 import type { ConnectionStatus, SubtitleStatus, TranslationProgress } from '../shared/types';
 
-const LOG = '[lm-translate]';
+const LOG = '[Metaphrast]';
 
 function errorText(err: unknown): string {
   return err instanceof LlmError ? err.message : `Неизвестная ошибка: ${String(err)}`;

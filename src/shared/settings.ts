@@ -1,4 +1,4 @@
-import { isStyleId, type AnswerLength, type ProfileId, type StyleId } from '@lm-translate/core';
+import { isStyleId, type AnswerLength, type ProfileId, type StyleId } from '@metaphrast/core';
 
 /** Настройки пользователя в chrome.storage.sync. */
 export interface Settings {

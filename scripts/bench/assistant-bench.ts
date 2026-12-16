@@ -16,7 +16,7 @@ import {
   type AssistantTask,
   type ChatMessage,
   type ModelProfile,
-} from '@lm-translate/core';
+} from '@metaphrast/core';
 
 interface Scenario {
   task: AssistantTask;

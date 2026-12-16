@@ -19,7 +19,7 @@ import {
   type AssistantTask,
   type ChatMessage,
   type TaskQueue,
-} from '@lm-translate/core';
+} from '@metaphrast/core';
 import {
   PANEL_PENDING_KEY,
   PANEL_PORT_NAME,
@@ -32,7 +32,7 @@ import {
 } from '../shared/messages';
 import { clampConcurrency, getSettings, isAnswerLength, type Settings } from '../shared/settings';
 
-const LOG = '[lm-translate]';
+const LOG = '[Metaphrast]';
 
 export interface AssistantDeps {
   queue: TaskQueue<chrome.runtime.Port | string>;

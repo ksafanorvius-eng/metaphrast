@@ -1,4 +1,4 @@
-import type { AnswerLength, AssistantTask, BatchItem, DictHeader, DictLang, RubySpan, WordInfo } from '@lm-translate/core';
+import type { AnswerLength, AssistantTask, BatchItem, DictHeader, DictLang, RubySpan, WordInfo } from '@metaphrast/core';
 import type { DisplayMode } from './settings';
 import type { ConnectionStatus, TranslationProgress } from './types';
 

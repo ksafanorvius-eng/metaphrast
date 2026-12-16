@@ -22,7 +22,7 @@ import {
   type ChatMessage,
   type ModelProfile,
   type WordInfo,
-} from '@lm-translate/core';
+} from '@metaphrast/core';
 
 interface Case {
   lang: 'ja' | 'zh';

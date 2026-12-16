@@ -26,7 +26,7 @@ import {
   refineCyrillicLang,
   stripMarkers,
   type BatchItem,
-} from '@lm-translate/core';
+} from '@metaphrast/core';
 import { BlockOrder } from './block-order';
 import { collectBlocks, findBlockAt, isExcluded, previousBlockTexts, unwrapRun, wrapRun } from './collector';
 import { HoverTranslator } from './hover';
@@ -75,7 +75,7 @@ import {
 import type { TranslationProgress } from '../shared/types';
 import { WorkTimer } from './work-timer';
 
-const LOG = '[lm-translate]';
+const LOG = '[Metaphrast]';
 const LANG_SAMPLE_CHARS = 2000;
 /** Сколько раз переводить заново блок, который сайт снова и снова перерисовывает. */
 const MAX_RETRANSLATIONS = 5;

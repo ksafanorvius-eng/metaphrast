@@ -1,4 +1,4 @@
-# LM Translate
+# Metaphrast (бывш. LM Translate)
 Расширение Chrome (MV3) для перевода страниц через LM Studio. Полное ТЗ — SPEC.md.
 
 ## Правила
@@ -8,7 +8,7 @@
 - Запросы к LM Studio — только из service worker.
 - Шаблоны Hy-MT3 бери дословно из https://github.com/Tencent-Hunyuan/Hy-MT3.
 - Без лишних зависимостей: в рантайме никаких библиотек, кроме очень маленьких и обоснованных.
-- Ядро перевода — packages/core (@lm-translate/core): без chrome.* и DOM, без импортов из src/. Всё, что работает с Chrome и страницей, — в src/.
+- Ядро перевода — packages/core (@metaphrast/core): без chrome.* и DOM, без импортов из src/. Всё, что работает с Chrome и страницей, — в src/.
 
 ## План развития
 - План — docs/ROADMAP.md. Шаги выполняются по одному и только по моей команде.

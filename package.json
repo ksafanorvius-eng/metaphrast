@@ -1,9 +1,13 @@
 {
-  "name": "lm-translate",
+  "name": "metaphrast",
   "version": "0.1.0",
   "private": true,
   "description": "Перевод страниц через локальную модель в LM Studio",
   "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "license": "MIT",
   "workspaces": [
     "packages/*"
   ],

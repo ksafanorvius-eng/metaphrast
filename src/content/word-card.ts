@@ -2,7 +2,7 @@
  * Карточка разбора слова (ROADMAP шаг 7): рядом со словом, в shadow DOM, как карточка перевода выделенного.
  * Всё — из словаря и от модели — вставляется только через textContent; чтения — элементами <ruby>/<rt>.
  */
-import type { WordInfo } from '@lm-translate/core';
+import type { WordInfo } from '@metaphrast/core';
 import { appendRuby } from '../shared/ruby-dom';
 import { CARD_BASE_CSS, adoptCardStyles, cardLogo } from './card-style';
 

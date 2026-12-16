@@ -1,5 +1,5 @@
 /** Текст с чтениями для карточки слова и панели «Слова» (ROADMAP шаг 7). */
-import type { RubySpan } from '@lm-translate/core';
+import type { RubySpan } from '@metaphrast/core';
 
 /** Текст с чтениями: <ruby>食<rt>た</rt></ruby>べる — только элементами DOM. */
 export function appendRuby(parent: HTMLElement, text: string, spans: readonly RubySpan[]): void {

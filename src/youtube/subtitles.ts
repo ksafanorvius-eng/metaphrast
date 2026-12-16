@@ -22,7 +22,7 @@ import {
   type BatchItem,
   type Sentence,
   type TimedtextInfo,
-} from '@lm-translate/core';
+} from '@metaphrast/core';
 import type { Priority } from '../shared/messages';
 import type { SubtitleState, SubtitleStatus } from '../shared/types';
 import { SubtitleOverlay } from './overlay';

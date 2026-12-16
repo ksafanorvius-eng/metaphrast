@@ -100,7 +100,7 @@ export class TaskQueue<O> {
     try {
       await entry.task(entry.controller.signal);
     } catch (err) {
-      console.error('[lm-translate] Задача очереди упала:', err);
+      console.error('[Metaphrast] Задача очереди упала:', err);
     } finally {
       this.active.delete(entry);
       if (this.size === 0) this.onBusyChange?.(false);

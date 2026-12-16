@@ -23,7 +23,7 @@ import {
   type DictHeader,
   type JaEntry,
   type ZhEntry,
-} from '@lm-translate/core';
+} from '@metaphrast/core';
 
 const SRC = 'data/dict-src';
 const OUT = 'data/dict';
@@ -113,7 +113,7 @@ async function jmdictArchive(): Promise<string> {
     return join(SRC, last);
   }
   const response = await fetch(`https://api.github.com/repos/${JMDICT_REPO}/releases/latest`, {
-    headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'lm-translate-dict-builder' },
+    headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'metaphrast-dict-builder' },
   });
   if (!response.ok) throw new Error(`GitHub: ${response.status} ${response.statusText}`);
   const release = (await response.json()) as { tag_name: string; assets: { name: string; browser_download_url: string; size: number }[] };

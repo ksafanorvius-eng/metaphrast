@@ -1,5 +1,5 @@
 /**
- * @lm-translate/core — движок перевода без Chrome и DOM: клиент к OpenAI-совместимому серверу
+ * @metaphrast/core — движок перевода без Chrome и DOM: клиент к OpenAI-совместимому серверу
  * (LM Studio, Ollama, llama.cpp), профили моделей и промпты, пачки, метки и проверка ответа,
  * глоссарий, кэш, очередь. Работает в service worker, content script и Node 18+.
  */

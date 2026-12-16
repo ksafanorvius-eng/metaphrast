@@ -4,6 +4,7 @@
  * LRU: при превышении лимита (50 МБ) удаляются давно не использованные записи.
  */
 
+// Имя базы — с прежнего названия (LM Translate): смена имени потеряла бы накопленный кэш.
 const DB_NAME = 'lm-translate';
 const DB_VERSION = 1;
 const STORE = 'translations';

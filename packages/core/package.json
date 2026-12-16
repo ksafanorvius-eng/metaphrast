@@ -1,5 +1,5 @@
 {
-  "name": "@lm-translate/core",
+  "name": "@metaphrast/core",
   "version": "0.1.0",
   "private": true,
   "description": "Движок перевода LM Translate без Chrome и DOM",
