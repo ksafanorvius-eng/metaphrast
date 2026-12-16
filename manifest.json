@@ -10,7 +10,7 @@
     "48": "icons/icon-48.png",
     "128": "icons/icon-128.png"
   },
-  "permissions": ["storage", "unlimitedStorage", "activeTab", "scripting", "contextMenus", "sidePanel"],
+  "permissions": ["storage", "unlimitedStorage", "activeTab", "scripting", "contextMenus", "sidePanel", "declarativeNetRequestWithHostAccess"],
   "host_permissions": ["http://localhost/*", "http://127.0.0.1/*"],
   "optional_host_permissions": ["<all_urls>"],
   "background": { "service_worker": "background.js", "type": "module" },

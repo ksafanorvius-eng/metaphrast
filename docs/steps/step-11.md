@@ -172,3 +172,58 @@ ROADMAP: «GitHub, поддержка Ollama и llama.cpp (клиент уже �
 - Проверки: typecheck чисто, unit 774, E2E 103, сборка — без изменений в поведении.
 - Осталось — по вашей команде: переименовать репозиторий на GitHub в `metaphrast` (`gh repo rename`, старые
   ссылки переадресуются), проверить CI на GitHub, открыть репозиторий (`gh repo edit --visibility public`).
+
+## Часть Б: что показала проверка (16.12.2026)
+
+Установлены через winget: Ollama 0.40.22 (`Ollama.Ollama`), llama.cpp b13360 (`ggml.llamacpp`, сборка Vulkan).
+Модель — тот же файл, что у LM Studio: `Hy-MT3-7B-Q8_0.gguf`. Замеры — `npm run bench` (`bench-out/llamacpp.md`,
+`bench-out/ollama.md`, `ollama-*-assistant-long-en.md`).
+
+| | Ollama | llama.cpp |
+|---|---|---|
+| Шаблон чата | из GGUF (`template source: gguf_chat_template`), перевод такой же, как в LM Studio | из GGUF (`--jinja`), перевод такой же |
+| Список моделей `/v1/models` | `hy-mt3-7b:latest`, профиль выбирается верно | id = путь к файлу (`E:/…/Hy-MT3-7B-Q8_0.gguf`): профиль верный, но в попапе длинно — в README `--alias hy-mt3-7b`; в `meta.n_ctx` — контекст слота |
+| Запросы расширения | **GET проходит, POST — 403 с пустым телом** (проверено в Chromium из service worker): «Соединение есть», а перевод падает с «ошибкой 403» | Origin не проверяется, всё проходит |
+| Контекст | по умолчанию **4096**; переполнение — ошибка 400 «exceeds the available context size» (молча не обрезает), ядро её распознаёт и делит пачку. `options.num_ctx` через `/v1` игнорируется; работает `PARAMETER num_ctx 16384` в Modelfile или `OLLAMA_CONTEXT_LENGTH` | `-c 16384 -np 2` → 8192 на запрос |
+| Перевод (article, fiction-en, ja-news) | 0 ошибок, 0 потерь меток, 67 ток/с; парал. 2 не ускоряет — по умолчанию Ollama обрабатывает запросы по одному (`OLLAMA_NUM_PARALLEL`) | 0 ошибок, 0 потерь меток, 67 ток/с; парал. 2 — вдвое быстрее (91 ток/с суммарно) |
+| Помощник (long-en) | с 4096 — **0 из 6** (все запросы — переполнение контекста, подсказка говорит про LM Studio); с `num_ctx 16384` — 6 из 6 | — |
+
+Ещё две находки:
+- Пустой POST `{}` на `/v1/chat/completions` — дешёвая проверка доступа без загрузки модели: Ollama отвечает
+  403, если не пускает расширение, и 400 — если пускает.
+- Правило `declarativeNetRequest` (сессионное, `modifyHeaders`: убрать `Origin`, только для запросов самого
+  расширения — `initiatorDomains: [id расширения]` — и только на адрес сервера из настроек) снимает 403:
+  проверено в Chromium. Нужно разрешение `declarativeNetRequestWithHostAccess` — без нового предупреждения
+  при установке (работает только для адресов, к которым доступ уже есть).
+
+## Итоги части Б (16.12.2026)
+
+Решения (одобрены 16.12.2026): Origin для Ollama убирает само расширение; контекст берётся у сервера.
+
+- **`packages/core/src/server.ts`** (новый): `probeServer` — вид сервера и настоящий контекст модели
+  (llama.cpp — `owned_by: llamacpp` и `meta.n_ctx` в `/v1/models`; Ollama — `/api/version`, контекст из `/api/ps`,
+  иначе `num_ctx` из `/api/show`, иначе 4096; LM Studio — `loaded_context_length` из `/api/v0/models`);
+  `contextLimitFor` / `withServerContext` — меньший из контекста профиля и сервера (у Ollama и llama.cpp контекст
+  на запрос, у LM Studio — общий); `acceptsRequests` — пустой POST (403 = сервер не пускает расширение);
+  `serverErrorText` — подсказки в ошибках для Ollama и llama.cpp (тексты ядра для LM Studio не менялись — их
+  проверяют старые тесты). `listModels` сохраняет `owned_by` и `meta.n_ctx`.
+- **`src/background/server-access.ts`** (новый): сессионное правило `declarativeNetRequest` — убрать `Origin`
+  у запросов самого расширения (`initiatorDomains`) к адресу сервера из настроек; кэш сведений о сервере 15 с.
+  `manifest.json`: разрешение `declarativeNetRequestWithHostAccess`.
+- **Service worker:** размер пачки и текст помощника — по контексту сервера; «Проверить» узнаёт сервер заново,
+  проверяет пустым POST, что перевод пройдёт, и пишет вид сервера; ошибки — с подсказкой для своего сервера.
+- **Настройки:** кнопки «LM Studio | Ollama | llama.cpp» подставляют адрес; «Соединение есть (Ollama)».
+- **README** (оба): как запустить Ollama (Modelfile с `num_ctx 16384`, `OLLAMA_NUM_PARALLEL`) и llama.cpp
+  (`--alias`, `--jinja`, `-c`, `-np`). `PRIVACY.md` — зачем новое разрешение. `docs/benchmark.md` — замеры.
+- **Мок-сервер:** режим `ollama` (403 на POST с Origin расширения, `/api/version`, `/api/ps`); пустой POST — 400
+  без записи в `requests`, как у настоящих серверов.
+
+**Живая проверка расширения** (`dist-test`, Chromium; перевод article — 86 блоков, пересказ long-en):
+LM Studio — 86,9 с / 18,6 с; llama.cpp — 86,2 с / 19,2 с; Ollama — 151–153 с / 25–31 с (запросы по одному).
+У Ollama с контекстом 4096 пересказ теперь проходит (до изменений — 0 из 6 проверок помощника).
+
+**Тесты:** unit — 796 (+22: `server.test.ts`); E2E — 106 (+3, `servers.spec.ts`: перевод через «Ollama» без
+`OLLAMA_ORIGINS`, подсказка с `OLLAMA_ORIGINS` без правила, помощник при контексте 2048 — проверено, что тест
+ловит ошибку: при контексте 65536 запрос 10 777 символов). Старые тесты не менялись.
+
+После проверки Ollama и llama.cpp удалены (по просьбе: место на диске C, работа — только в LM Studio).

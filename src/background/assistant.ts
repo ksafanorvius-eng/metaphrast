@@ -8,6 +8,7 @@ import {
   LlmError,
   assistantTextTokens,
   chatCompletion,
+  contextLimitFor,
   normalizeLangCode,
   resolveProfile,
   runAssistant,
@@ -18,6 +19,7 @@ import {
   type AssistantInput,
   type AssistantTask,
   type ChatMessage,
+  type ServerContext,
   type TaskQueue,
 } from '@metaphrast/core';
 import {
@@ -40,6 +42,8 @@ export interface AssistantDeps {
   ensureInjected(tabId: number): Promise<string | null>;
   /** Сервер и модель перевода; бросает LlmError, если сервер недоступен. */
   backend(settings: Settings): Promise<{ serverUrl: string; model: string }>;
+  /** Настоящий контекст модели у сервера (ROADMAP шаг 11); null — сервер не сообщил. */
+  serverContext(serverUrl: string, model: string): Promise<ServerContext | null>;
   errorText(err: unknown): string;
 }
 
@@ -190,7 +194,11 @@ async function ask(port: chrome.runtime.Port, message: PanelAskMessage, jobs: Ma
     const text = await runAssistant(
       input,
       {
-        textTokens: assistantTextTokens(profile.contextLimit, concurrency, length),
+        textTokens: assistantTextTokens(
+          contextLimitFor(profile, await deps.serverContext(translation.serverUrl, model), concurrency),
+          concurrency,
+          length,
+        ),
         length,
         parallel: concurrency,
         ...(profile.noThinkSuffix && profile.noThinkMatch?.test(model) ? { noThinkSuffix: profile.noThinkSuffix } : {}),

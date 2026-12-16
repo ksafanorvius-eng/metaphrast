@@ -133,11 +133,16 @@
         <div class="setting stack">
           <div>
             <div class="t"><label for="server-url">Адрес сервера</label></div>
-            <div class="d">LM Studio: http://localhost:1234/v1 · Ollama: http://localhost:11434/v1</div>
+            <div class="d">Сервер с API, совместимым с OpenAI: LM Studio, Ollama, llama.cpp и другие</div>
           </div>
           <div class="row">
             <input id="server-url" class="field" type="text" spellcheck="false" placeholder="http://localhost:1234/v1">
             <button id="check" class="btn" type="button">Проверить</button>
+          </div>
+          <div id="server-presets" class="row small muted" role="group" aria-label="Адрес сервера по умолчанию">Подставить:
+            <button class="chip" type="button" data-url="http://localhost:1234/v1">LM Studio</button>
+            <button class="chip" type="button" data-url="http://localhost:11434/v1">Ollama</button>
+            <button class="chip" type="button" data-url="http://localhost:8080/v1">llama.cpp</button>
           </div>
           <div id="check-result" class="result" role="status" hidden></div>
         </div>

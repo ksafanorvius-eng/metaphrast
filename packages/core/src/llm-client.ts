@@ -197,8 +197,14 @@ function parseModels(body: unknown): ModelInfo[] | null {
   if (!Array.isArray(data)) return null;
   const models: ModelInfo[] = [];
   for (const item of data) {
-    const id = (item as { id?: unknown } | null)?.id;
-    if (typeof id === 'string' && id) models.push({ id });
+    const entry = item as { id?: unknown; owned_by?: unknown; meta?: { n_ctx?: unknown } } | null;
+    const id = entry?.id;
+    if (typeof id !== 'string' || !id) continue;
+    const model: ModelInfo = { id };
+    if (typeof entry?.owned_by === 'string') model.ownedBy = entry.owned_by;
+    const nCtx = entry?.meta?.n_ctx;
+    if (typeof nCtx === 'number' && nCtx > 0) model.contextLength = nCtx;
+    models.push(model);
   }
   return models;
 }

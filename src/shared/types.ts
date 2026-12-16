@@ -1,4 +1,4 @@
-import type { ModelInfo } from '@metaphrast/core';
+import type { ModelInfo, ServerKind } from '@metaphrast/core';
 
 /** Состояние соединения с сервером модели. */
 export interface ConnectionStatus {
@@ -9,6 +9,8 @@ export interface ConnectionStatus {
   model: string | null;
   /** Текст ошибки для пользователя, если соединения нет. */
   error: string | null;
+  /** Какой это сервер, если удалось узнать (ROADMAP шаг 11). */
+  server?: ServerKind;
 }
 
 /** Прогресс перевода вкладки (считает content script). */

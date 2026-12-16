@@ -3,6 +3,7 @@ import {
   LlmError,
   TaskQueue,
   TranslationCache,
+  acceptsRequests,
   cacheKey,
   cleanGlossary,
   effectiveBatchTokens,
@@ -10,19 +11,25 @@ import {
   listModels,
   lookupCached,
   normalizeLangCode,
+  ollamaOriginsHint,
   resolveProfile,
+  serverErrorText,
+  serverName,
   termsSignature,
   termsSourceText,
   translateAndStore,
+  withServerContext,
   type GlossaryEntry,
   type ModelInfo,
   type ModelProfile,
+  type ServerContext,
   type StyleId,
   type WorkItem,
 } from '@metaphrast/core';
 import { BUILD_ID } from '../shared/build';
 import { attachPanelPort, preparePending, type AssistantDeps } from './assistant';
 import { dictionaryInfo } from './dictionaries';
+import { ensureOriginRule, extensionOrigin, knownServerKind, serverInfo } from './server-access';
 import { learnCancel, learnDisconnect, learnLookup, rubyRequest, type LearnDeps } from './learn';
 import { getGlossaryDraft, glossaryForSite, saveGlossaryDraft } from '../shared/glossary-storage';
 import {
@@ -65,8 +72,12 @@ import type { ConnectionStatus, SubtitleStatus, TranslationProgress } from '../s
 
 const LOG = '[Metaphrast]';
 
+/** Сервер последнего обращения — для подсказок в тексте ошибок (у Ollama и llama.cpp они свои). */
+let lastServerUrl = '';
+
 function errorText(err: unknown): string {
-  return err instanceof LlmError ? err.message : `Неизвестная ошибка: ${String(err)}`;
+  if (!(err instanceof LlmError)) return `Неизвестная ошибка: ${String(err)}`;
+  return lastServerUrl ? serverErrorText(err, knownServerKind(lastServerUrl), lastServerUrl, extensionOrigin()) : err.message;
 }
 
 // ---------- Модели ----------
@@ -88,6 +99,15 @@ function pickModel(models: ModelInfo[], saved: string): string | null {
   return models.some((m) => m.id === saved) ? saved : (models[0]?.id ?? null);
 }
 
+/** Настоящий контекст модели у сервера; null — сервер не сообщил. */
+async function serverContext(serverUrl: string, model: string): Promise<ServerContext | null> {
+  try {
+    return (await serverInfo(serverUrl, model, await getModels(serverUrl))).context;
+  } catch {
+    return null;
+  }
+}
+
 interface Backend {
   serverUrl: string;
   model: string;
@@ -97,6 +117,8 @@ interface Backend {
 async function resolveBackend(settings: Settings, fresh = false): Promise<Backend> {
   const serverUrl = normalizeServerUrl(settings.serverUrl);
   if (serverUrl === null) throw new LlmError('bad-response', 'Некорректный адрес сервера. Пример: http://localhost:1234/v1');
+  lastServerUrl = serverUrl;
+  await ensureOriginRule(serverUrl);
   const model = pickModel(await getModels(serverUrl, fresh), settings.model);
   if (model === null) throw new LlmError('no-models', 'Сервер работает, но модели не загружены.');
   return { serverUrl, model };
@@ -114,9 +136,19 @@ async function buildStatus(rawUrl: string, savedModel: string): Promise<Connecti
       error: 'Некорректный адрес сервера. Пример: http://localhost:1234/v1',
     };
   }
+  lastServerUrl = serverUrl;
+  await ensureOriginRule(serverUrl);
   try {
     const models = await getModels(serverUrl, true);
-    return { serverUrl, connected: true, models, model: pickModel(models, savedModel), error: null };
+    const model = pickModel(models, savedModel);
+    const { kind } = await serverInfo(serverUrl, model ?? '', models, true);
+    // Список моделей — GET, его Ollama отдаёт и расширению; перевод — POST, его Ollama может не пустить.
+    if (!(await acceptsRequests(serverUrl))) {
+      const error =
+        kind === 'ollama' ? ollamaOriginsHint(extensionOrigin()) : `${serverName(kind)} отклоняет запросы расширения (ошибка 403).`;
+      return { serverUrl, connected: false, models: [], model: null, error, server: kind };
+    }
+    return { serverUrl, connected: true, models, model, error: null, server: kind };
   } catch (err) {
     if (!(err instanceof LlmError)) console.error(LOG, err);
     return { serverUrl, connected: false, models: [], model: null, error: errorText(err) };
@@ -171,9 +203,10 @@ async function ensureInjected(tabId: number, frameId = 0): Promise<string | null
 /** Настройки и лимит пачки для выбранной модели; бросает LlmError, если сервер недоступен. */
 async function translationSetup(): Promise<{ settings: Settings; maxBatchTokens: number }> {
   const settings = await getSettings();
-  const { model } = await resolveBackend(settings, true);
-  const profile = resolveProfile(model, settings.profile);
+  const { serverUrl, model } = await resolveBackend(settings, true);
   const concurrency = clampConcurrency(settings.concurrency);
+  // Контекст — меньший из профиля и настоящего у сервера (у Ollama по умолчанию 4096).
+  const profile = withServerContext(resolveProfile(model, settings.profile), await serverContext(serverUrl, model), concurrency);
   // Контекст входит в запрос, но не переводится: под него оставляется место в доле контекста модели.
   const reserve = settings.useContext ? BACKGROUND_MAX_TOKENS : 0;
   return { settings, maxBatchTokens: effectiveBatchTokens(profile, settings.maxBatchTokens, concurrency, reserve) };
@@ -978,6 +1011,7 @@ const assistantDeps: AssistantDeps = {
   queue,
   ensureInjected,
   backend: (settings) => resolveBackend(settings, true),
+  serverContext,
   errorText,
 };
 

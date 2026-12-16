@@ -44,15 +44,45 @@ The extension is not in the stores yet. Install from source:
 
 ## Model server
 
-The address is set in the extension settings (**Основное → Адрес сервера**).
+The address is set in the extension settings (**Основное → Адрес сервера**; buttons fill in the usual address
+for each server). **Проверить** (Check) shows which server answered. All three were tested with
+Hy-MT3-7B Q8_0 on an RTX 4080 (December 2026: LM Studio, Ollama 0.40, llama.cpp b13360).
 
-| Server | Address | Notes |
-|---|---|---|
-| LM Studio | `http://localhost:1234/v1` | Start the server on the **Developer** tab and load the model. For parallel requests raise *Max Concurrent Predictions*. |
-| Ollama | `http://localhost:11434/v1` | Not yet tested end to end; Ollama may reject requests from extensions until `OLLAMA_ORIGINS` allows them. |
-| llama.cpp | `http://localhost:8080/v1` | `llama-server -m model.gguf --jinja`; not yet tested end to end. |
+### LM Studio — `http://localhost:1234/v1`
 
-Ollama and llama.cpp support is being verified in step 11 of the [roadmap](docs/ROADMAP.md).
+Download the model, load it, start the server on the **Developer** tab. For parallel requests raise
+*Max Concurrent Predictions* in the model settings; the context (*Context Length*) is shared between them.
+
+### Ollama — `http://localhost:11434/v1`
+
+Create the model from a GGUF file (Ollama uses the chat template stored in the file):
+
+```
+# Modelfile
+FROM ./Hy-MT3-7B-Q8_0.gguf
+PARAMETER num_ctx 16384
+```
+
+```sh
+ollama create hy-mt3-7b -f Modelfile
+```
+
+- **Context:** without `num_ctx` Ollama gives the model only 4096 tokens. Translation still works, but the
+  assistant gets much less of the page. `OLLAMA_CONTEXT_LENGTH=16384` does the same for all models.
+- **Parallel requests:** Ollama runs one request at a time unless `OLLAMA_NUM_PARALLEL=2` is set.
+- **Access:** Ollama rejects requests from browser extensions unless they are listed in `OLLAMA_ORIGINS`.
+  Metaphrast removes the `Origin` header from its own requests to the server you set (a
+  `declarativeNetRequest` rule limited to this extension and this address), so no setup is needed. Websites
+  are still rejected by Ollama.
+
+### llama.cpp — `http://localhost:8080/v1`
+
+```sh
+llama-server -m Hy-MT3-7B-Q8_0.gguf --alias hy-mt3-7b --jinja -c 16384 -np 2 -ngl 99
+```
+
+`--jinja` uses the chat template from the file, `--alias` gives the model a short name (otherwise it is the
+file path), `-c` is the total context shared by `-np` parallel slots.
 
 The model is picked by name: a name containing `hy-mt` uses the Hy-MT3 prompts verbatim from the
 [Hy-MT3 README](https://github.com/Tencent-Hunyuan/Hy-MT3); any other model gets a general prompt with

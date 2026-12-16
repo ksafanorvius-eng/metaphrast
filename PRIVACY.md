@@ -36,6 +36,9 @@ All of this is removed when you remove the extension.
 - **`activeTab`, `scripting`** — to translate the page you asked to translate.
 - **`contextMenus`, `sidePanel`** — the context menu items and the assistant panel.
 - **`storage`, `unlimitedStorage`** — settings, glossaries, saved words and the translation cache.
+- **`declarativeNetRequestWithHostAccess`** — removes the `Origin` header from the extension's own requests to
+  the model server you set, so that Ollama accepts them without extra setup. It applies to no other requests
+  and does not read or change web pages.
 
 ## Contact
 

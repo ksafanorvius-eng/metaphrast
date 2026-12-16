@@ -10,6 +10,8 @@
  * - GET  /api/timedtext?v=…    → дорожка субтитров tests/fixtures/youtube/<v>.<lang>.json или <v>.json, как у YouTube:
  *                                без параметра pot — пустой ответ
  * - промпт помощника (ROADMAP шаг 6)  → задание и края полученного текста вместо перевода
+ * - ollama: true (ROADMAP шаг 11)     → как Ollama: /api/version, /api/ps (контекст contextLength), 403 на POST
+ *                                с Origin расширения (поэтому расширение убирает Origin правилом declarativeNetRequest)
  *
  * Каждый запрос к модели записывается в `requests`: когда начался, чем закончился, оборвал ли его клиент.
  * Запуск вручную: `node tests/mock-server/server.ts [порт]` (Node 23.6+ понимает TypeScript без сборки).
@@ -32,6 +34,10 @@ export interface MockConfig {
   fail500: number;
   /** Отвечать без меток <1>…</1> — для проверки запасных вариантов. */
   loseMarkers: boolean;
+  /** Вести себя как Ollama (ROADMAP шаг 11). */
+  ollama: boolean;
+  /** Контекст модели, который сообщает «Ollama» в /api/ps. */
+  contextLength: number;
 }
 
 export interface MockRequest {
@@ -51,6 +57,8 @@ export interface MockServer {
   url: string;
   config: MockConfig;
   requests: MockRequest[];
+  /** Сколько POST-запросов отклонено с 403 из-за Origin расширения (режим ollama). */
+  forbidden: number;
   active(): MockRequest[];
   close(): Promise<void>;
 }
@@ -162,11 +170,17 @@ const CONTENT_TYPES: Record<string, string> = {
 };
 
 export async function startMockServer(port = 0, overrides: Partial<MockConfig> = {}): Promise<MockServer> {
-  const config: MockConfig = { chunkDelayMs: 0, chunkSize: 8, fail500: 0, loseMarkers: false, ...overrides };
+  const config: MockConfig = { chunkDelayMs: 0, chunkSize: 8, fail500: 0, loseMarkers: false, ollama: false, contextLength: 4096, ...overrides };
+  let forbidden = 0;
   const requests: MockRequest[] = [];
 
   async function chat(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const body = JSON.parse(await readBody(req)) as ChatBody;
+    // Пустой запрос (проверка доступа из «Проверить») — 400, как у настоящих серверов; в requests не попадает.
+    if (!Array.isArray(body.messages) || body.messages.length === 0) {
+      res.writeHead(400, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: { message: 'messages is required' } }));
+      return;
+    }
     const { input, output, prompt } = answer(body, config);
     const record: MockRequest = {
       id: requests.length + 1,
@@ -242,6 +256,21 @@ export async function startMockServer(port = 0, overrides: Partial<MockConfig> =
   const server: Server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
     const handle = async () => {
+      // Ollama не пускает POST с Origin, которого нет в OLLAMA_ORIGINS (по умолчанию — расширений нет).
+      if (config.ollama && req.method === 'POST' && /^(chrome|moz)-extension:/.test(req.headers.origin ?? '')) {
+        forbidden++;
+        res.writeHead(403).end();
+        return;
+      }
+      if (config.ollama && req.method === 'GET' && url.pathname === '/api/version') {
+        res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ version: 'mock' }));
+        return;
+      }
+      if (config.ollama && req.method === 'GET' && url.pathname === '/api/ps') {
+        const models = [{ name: MOCK_MODEL, model: MOCK_MODEL, context_length: config.contextLength }];
+        res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ models }));
+        return;
+      }
       if (req.method === 'GET' && url.pathname === '/v1/models') {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ object: 'list', data: [{ id: MOCK_MODEL, object: 'model' }] }));
@@ -270,6 +299,9 @@ export async function startMockServer(port = 0, overrides: Partial<MockConfig> =
     url: `http://localhost:${actualPort}`,
     config,
     requests,
+    get forbidden() {
+      return forbidden;
+    },
     active: () => requests.filter((r) => r.endedAt === null),
     close: () =>
       new Promise<void>((resolve) => {

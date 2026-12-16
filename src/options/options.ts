@@ -13,6 +13,7 @@ import {
   presetGlossary,
   isStyleId,
   resolveProfile,
+  serverName,
   type GlossaryEntry,
 } from '@metaphrast/core';
 import {
@@ -170,7 +171,8 @@ function showResult(ok: boolean | null, text: string): void {
 
 function renderStatus(status: ConnectionStatus): void {
   if (status.connected) {
-    showResult(true, `Соединение есть. Моделей: ${status.models.length}.`);
+    const server = status.server && status.server !== 'other' ? ` (${serverName(status.server)})` : '';
+    showResult(true, `Соединение есть${server}. Моделей: ${status.models.length}.`);
   } else {
     showResult(false, status.error ?? 'Нет соединения.');
   }
@@ -215,6 +217,12 @@ async function commitAndCheck(): Promise<void> {
 }
 
 checkButton.addEventListener('click', () => void commitAndCheck());
+$('server-presets').addEventListener('click', (e) => {
+  const url = (e.target as HTMLElement).closest<HTMLElement>('[data-url]')?.dataset['url'];
+  if (!url) return;
+  urlInput.value = url;
+  void commitAndCheck();
+});
 urlInput.addEventListener('change', () => void commitAndCheck());
 urlInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') urlInput.blur();
