@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <!-- Знак для 16 px: тот же меандр, линии по пиксельной сетке, чтобы не размывались. -->
+  <rect width="16" height="16" rx="3.5" fill="#2a64d8"/>
+  <path d="M4 10V4h8v5H7V7" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="square"/>
+  <rect x="3" y="12" width="10" height="2" rx="1" fill="#9fbcf5"/>
+</svg>

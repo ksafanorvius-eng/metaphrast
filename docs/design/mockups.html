@@ -1,0 +1,693 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Metaphrast — макеты интерфейса (ROADMAP шаг 10)</title>
+<style>
+/*
+ * Макеты интерфейса Metaphrast: вид «Спокойный» (выбран), светлая и тёмная тема, варианты знака.
+ * Вариант «Тёплый» отклонён (16.12.2026), его токены оставлены для истории.
+ * Токены ниже — те же, что пойдут в src/shared/ui.css. Страница статическая: открывается двойным щелчком.
+ */
+
+/* ---------- Токены: «Спокойный» ---------- */
+[data-variant="calm"] {
+  --bg: #ffffff;
+  --surface: #f5f6f8;
+  --surface-2: #eceef2;
+  --border: #dfe3e8;
+  --text: #1b1f24;
+  --muted: #5b6470;
+  --accent: #2a64d8;
+  --accent-soft: #e8f0fe;
+  --accent-text: #ffffff;
+  --success: #1d7f46;
+  --danger: #c1352f;
+  --radius: 8px;
+  --radius-lg: 12px;
+  --shadow: 0 1px 2px rgb(16 24 40 / 0.06), 0 4px 12px rgb(16 24 40 / 0.08);
+  --logo-bg: #2a64d8;
+  --logo-line: #9fbcf5;
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+[data-variant="calm"][data-theme="dark"] {
+  --bg: #16181c;
+  --surface: #1e2126;
+  --surface-2: #272b31;
+  --border: #33383f;
+  --text: #e8eaed;
+  --muted: #9aa3ad;
+  --accent: #6a96ff;
+  --accent-soft: #1f2a44;
+  --accent-text: #0d1424;
+  --success: #4cc283;
+  --danger: #ff7b72;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 6px 16px rgb(0 0 0 / 0.35);
+  --logo-bg: #3d73e6;
+  --logo-line: #a9c3ff;
+}
+
+/* ---------- Токены: «Тёплый» ---------- */
+[data-variant="warm"] {
+  --bg: #fbf8f4;
+  --surface: #ffffff;
+  --surface-2: #f3ece4;
+  --border: #e8ded2;
+  --text: #2a2420;
+  --muted: #6b6057;
+  --accent: #b0461f;
+  --accent-soft: #fcefe8;
+  --accent-text: #ffffff;
+  --success: #2f7d4f;
+  --danger: #b63a3a;
+  --radius: 12px;
+  --radius-lg: 18px;
+  --shadow: 0 1px 2px rgb(60 40 20 / 0.06), 0 8px 24px rgb(60 40 20 / 0.10);
+  --logo-bg: linear-gradient(135deg, #f08a4b 0%, #d9534f 55%, #b8457a 100%);
+  --logo-line: #ffd3b8;
+  --font: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+}
+[data-variant="warm"][data-theme="dark"] {
+  --bg: #1c1815;
+  --surface: #25201c;
+  --surface-2: #2f2924;
+  --border: #3d352e;
+  --text: #f2ece5;
+  --muted: #b3a79b;
+  --accent: #ff9466;
+  --accent-soft: #3a2a21;
+  --accent-text: #2a1408;
+  --success: #6fcf97;
+  --danger: #ff8a80;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.45), 0 10px 28px rgb(0 0 0 / 0.4);
+}
+
+/* ---------- Страница макетов ---------- */
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body.page {
+  font: 14px/1.45 "Segoe UI", system-ui, sans-serif;
+  background: #e9ebee;
+  color: #1b1f24;
+}
+.page-head {
+  position: sticky; top: 0; z-index: 10;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 16px;
+  padding: 12px 24px;
+  background: #ffffffee; backdrop-filter: blur(6px);
+  border-bottom: 1px solid #d8dce2;
+}
+.page-head h1 { font-size: 16px; margin: 0 12px 0 0; }
+.page-head .switch-group { display: inline-flex; border: 1px solid #c9ced6; border-radius: 8px; overflow: hidden; }
+.page-head .switch-group button {
+  font: inherit; padding: 6px 14px; border: 0; background: #fff; cursor: pointer; color: #333;
+}
+.page-head .switch-group button[aria-pressed="true"] { background: #1b1f24; color: #fff; }
+.page-head .note { color: #5b6470; font-size: 13px; }
+
+.stage {
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--text);
+  padding: 28px 24px 48px;
+  min-height: 100vh;
+  transition: background 0.2s;
+}
+.stage h2 { font-size: 15px; font-weight: 600; margin: 28px 0 12px; color: var(--muted); letter-spacing: 0.02em; }
+.stage h2:first-child { margin-top: 0; }
+.row { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+.caption { font-size: 12px; color: var(--muted); margin-top: 8px; text-align: center; }
+
+/* ---------- Компоненты ---------- */
+.frame {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+[data-variant="warm"] .frame { background: var(--surface); }
+
+.btn {
+  font: inherit; font-size: 13px; font-weight: 500;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 32px; padding: 0 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+.btn:hover { background: var(--surface-2); }
+.btn.primary { background: var(--accent); border-color: transparent; color: var(--accent-text); }
+.btn.big { width: 100%; height: 44px; font-size: 15px; font-weight: 600; }
+.btn.quiet { border-color: transparent; background: transparent; color: var(--muted); }
+.btn.danger { color: var(--danger); }
+.btn[disabled] { opacity: 0.45; cursor: default; }
+.btn svg { width: 16px; height: 16px; }
+
+.icon-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 30px; height: 30px; border-radius: var(--radius);
+  color: var(--muted); border: 0; background: transparent; cursor: pointer;
+}
+.icon-btn:hover { background: var(--surface-2); color: var(--text); }
+.icon-btn svg { width: 18px; height: 18px; }
+
+.seg {
+  display: inline-flex; padding: 3px; gap: 2px;
+  background: var(--surface-2); border-radius: var(--radius);
+}
+.seg button {
+  font: inherit; font-size: 12.5px; border: 0; background: transparent; color: var(--muted);
+  padding: 4px 10px; border-radius: calc(var(--radius) - 2px); cursor: pointer;
+}
+.seg button.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); font-weight: 600; }
+[data-theme="dark"] .seg button.on { background: var(--border); }
+
+.switch { position: relative; width: 34px; height: 20px; flex: none; }
+.switch input { opacity: 0; position: absolute; }
+.switch span {
+  position: absolute; inset: 0; border-radius: 10px; background: var(--border); transition: 0.15s;
+}
+.switch span::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 0.25); transition: 0.15s;
+}
+.switch input:checked + span { background: var(--accent); }
+.switch input:checked + span::after { transform: translateX(14px); }
+
+.select {
+  display: inline-flex; align-items: center; justify-content: space-between; gap: 6px;
+  height: 30px; padding: 0 8px 0 10px; min-width: 120px;
+  border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface); color: var(--text); font-size: 13px;
+}
+.select svg { width: 14px; height: 14px; color: var(--muted); }
+
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); display: inline-block; }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+.help {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 16px; height: 16px; border-radius: 50%; font-size: 11px; font-weight: 700;
+  color: var(--muted); border: 1px solid var(--border); margin-left: 6px; cursor: help; vertical-align: 1px;
+}
+.chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 28px; padding: 0 10px; border-radius: 999px;
+  background: var(--surface-2); color: var(--text); font-size: 12.5px; border: 1px solid transparent;
+}
+.chip.accent { background: var(--accent-soft); color: var(--accent); }
+.chip .x { color: var(--muted); }
+.progress { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
+.progress > i { display: block; height: 100%; width: 68%; background: var(--accent); border-radius: 3px; }
+
+/* ---------- Логотип ---------- */
+.logo {
+  width: 28px; height: 28px; border-radius: 8px; flex: none;
+  background: var(--logo-bg);
+  display: inline-flex; align-items: center; justify-content: center;
+}
+[data-variant="warm"] .logo { border-radius: 9px; }
+.logo svg { width: 70%; height: 70%; }
+.wordmark { font-weight: 650; font-size: 15px; letter-spacing: -0.01em; }
+[data-variant="warm"] .wordmark { font-weight: 700; }
+
+/* ---------- Попап ---------- */
+.popup { width: 340px; }
+.popup .head {
+  display: flex; align-items: center; gap: 8px; padding: 12px 12px 10px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.popup .head .status {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12px; color: var(--muted); padding: 3px 8px; border-radius: 999px; background: var(--surface-2);
+}
+.popup .body { padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+.popup .langs { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.popup .langs .from { color: var(--muted); }
+.popup .langs svg { width: 16px; height: 16px; color: var(--muted); }
+.popup .line { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+.popup .line > span { color: var(--muted); }
+.popup .prog { display: flex; flex-direction: column; gap: 6px; }
+.popup .prog .meta { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+.popup .tools {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
+  padding: 8px; border-top: 1px solid var(--border); background: var(--bg);
+}
+[data-variant="warm"] .popup .tools { background: var(--surface-2); }
+.tool {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 8px 4px; border-radius: var(--radius); font-size: 11.5px; color: var(--text);
+  border: 0; background: transparent; cursor: pointer; font-family: inherit;
+}
+.tool:hover { background: var(--surface-2); }
+.tool svg, .tool .glyph { width: 20px; height: 20px; color: var(--muted); }
+.tool .glyph { font-size: 16px; line-height: 20px; font-weight: 600; text-align: center; }
+.tool.on { background: var(--accent-soft); }
+.tool.on svg, .tool.on .glyph { color: var(--accent); }
+.tool[aria-disabled="true"] { opacity: 0.4; }
+
+/* ---------- Настройки ---------- */
+.options { width: 860px; height: 560px; display: flex; }
+.options nav {
+  width: 200px; flex: none; padding: 14px 8px; border-right: 1px solid var(--border); background: var(--bg);
+  display: flex; flex-direction: column; gap: 2px;
+}
+[data-variant="warm"] .options nav { background: var(--surface-2); }
+.options nav .brand { display: flex; align-items: center; gap: 8px; padding: 2px 8px 14px; }
+.options nav a {
+  display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: var(--radius);
+  color: var(--text); text-decoration: none; font-size: 13px;
+}
+.options nav a svg { width: 16px; height: 16px; color: var(--muted); }
+.options nav a.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.options nav a.on svg { color: var(--accent); }
+.options nav .sep { height: 1px; background: var(--border); margin: 8px 6px; }
+.options main { flex: 1; padding: 22px 28px; overflow: hidden; }
+.options main h3 { margin: 0 0 4px; font-size: 18px; }
+.options main .lead { margin: 0 0 18px; color: var(--muted); font-size: 13px; }
+.setting {
+  display: flex; align-items: center; justify-content: space-between; gap: 24px;
+  padding: 12px 0; border-bottom: 1px solid var(--border);
+}
+.setting:last-child { border-bottom: 0; }
+.setting .t { font-size: 13.5px; font-weight: 500; }
+.setting .d { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.saved {
+  position: absolute; right: 24px; bottom: 20px; display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12px; color: var(--success); background: var(--surface); border: 1px solid var(--border);
+  padding: 6px 10px; border-radius: 999px; box-shadow: var(--shadow);
+}
+.saved svg { width: 14px; height: 14px; }
+.options { position: relative; }
+.card-group { border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 0 16px; background: var(--surface); }
+[data-variant="calm"] .card-group { background: var(--bg); }
+
+/* ---------- Боковая панель ---------- */
+.panel { width: 360px; height: 620px; display: flex; flex-direction: column; }
+.panel .phead { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.panel .phead .seg { margin-left: auto; }
+.panel .chat { flex: 1; padding: 14px; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
+.panel .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.bubble { padding: 10px 12px; border-radius: var(--radius-lg); font-size: 13px; line-height: 1.5; }
+.bubble.me { align-self: flex-end; background: var(--accent); color: var(--accent-text); max-width: 80%; border-bottom-right-radius: 4px; }
+.bubble.ai { background: var(--bg); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
+[data-variant="warm"] .bubble.ai { background: var(--surface-2); border-color: transparent; }
+.bubble.ai b { display: block; margin-bottom: 4px; }
+.bubble.ai ul { margin: 6px 0 0; padding-left: 18px; }
+.panel .input { padding: 10px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+.panel .input .box {
+  display: flex; align-items: flex-end; gap: 8px; padding: 8px 8px 8px 12px;
+  border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg);
+}
+.panel .input .box .ph { flex: 1; color: var(--muted); font-size: 13px; padding-bottom: 6px; }
+.panel .input .row2 { display: flex; justify-content: space-between; align-items: center; }
+.send { width: 32px; height: 32px; border-radius: var(--radius); border: 0; background: var(--accent); color: var(--accent-text); display: inline-flex; align-items: center; justify-content: center; }
+.send svg { width: 16px; height: 16px; }
+
+/* ---------- Страница с карточкой ---------- */
+.site { width: 620px; min-height: 340px; padding: 22px 26px; background: #ffffff; color: #222; font: 15px/1.6 Georgia, serif; position: relative; }
+[data-theme="dark"] .site { background: #111; color: #ddd; }
+.site h4 { font: 600 20px/1.3 Georgia, serif; margin: 0 0 10px; }
+.site mark { background: #b4d5fe; color: inherit; }
+[data-theme="dark"] .site mark { background: #264f78; }
+.site p.tr { color: inherit; opacity: 0.75; border-left: 3px solid var(--accent); padding-left: 10px; font-family: var(--font); font-size: 14px; }
+.popcard {
+  position: absolute; left: 150px; top: 168px; width: 340px;
+  font-family: var(--font); font-size: 14px; color: var(--text);
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow);
+}
+.popcard .ch { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted); }
+.popcard .ch .sp { margin-left: auto; display: flex; gap: 2px; }
+.popcard .cb { padding: 10px 12px 12px; line-height: 1.5; }
+.popcard .cb .orig { color: var(--muted); font-size: 12.5px; margin-bottom: 6px; }
+.subs {
+  width: 620px; height: 200px; border-radius: var(--radius-lg); position: relative; overflow: hidden;
+  background: linear-gradient(160deg, #2c3e50, #1a252f);
+}
+.subs .lines {
+  position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); text-align: center; width: 88%;
+  font-family: var(--font);
+}
+.subs .o { display: inline-block; background: rgb(0 0 0 / 0.55); color: #e8e8e8; font-size: 13px; padding: 2px 8px; border-radius: 6px 6px 0 0; }
+.subs .t { display: inline-block; background: rgb(0 0 0 / 0.72); color: #fff; font-size: 18px; font-weight: 600; padding: 4px 12px; border-radius: 8px; }
+
+/* ---------- Логотипы крупно ---------- */
+.logos { display: flex; gap: 32px; align-items: flex-end; }
+.logos .logo.l128 { width: 128px; height: 128px; border-radius: 28px; }
+.logos .logo.l48 { width: 48px; height: 48px; border-radius: 12px; }
+.logos .logo.l16 { width: 16px; height: 16px; border-radius: 4px; }
+.logos .logo.l16 svg { width: 80%; height: 80%; }
+.toolbar-demo { display: inline-flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 8px; background: #dee1e6; }
+[data-theme="dark"] .toolbar-demo { background: #35363a; }
+.toolbar-demo .fake { width: 16px; height: 16px; border-radius: 3px; background: #9aa0a6; opacity: 0.6; }
+
+/* ---------- Варианты знака ---------- */
+.marks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; max-width: 1100px; }
+.mark-card { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.mark-card h3 { margin: 0; font-size: 15px; }
+.mark-card .row { display: flex; align-items: flex-end; gap: 14px; }
+.mark-card .logo.l96 { width: 96px; height: 96px; border-radius: 22px; }
+.mark-card .logo.l48 { width: 48px; height: 48px; border-radius: 12px; }
+.mark-card .logo.l16 { width: 16px; height: 16px; border-radius: 4px; }
+.mark-card .logo.l16 svg { width: 84%; height: 84%; }
+.mark-card p { margin: 0; }
+.mark-card[data-mark] { cursor: pointer; }
+.mark-card.picked { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+</style>
+</head>
+<body class="page">
+
+<div class="page-head">
+  <h1>Metaphrast — макеты</h1>
+  <div class="switch-group" role="group" aria-label="Тема">
+    <button type="button" data-set-theme="light" aria-pressed="true">Светлая</button>
+    <button type="button" data-set-theme="dark" aria-pressed="false">Тёмная</button>
+  </div>
+  <span class="note">Клавиши: <b>T</b> — тема, <b>1–4</b> — знак. Это картинки, кнопки не работают.</span>
+</div>
+
+<div class="stage" id="stage" data-variant="calm" data-theme="light">
+
+  <h2>Логотип и иконка в панели Chrome</h2>
+  <div class="logos">
+    <div><span class="logo l128"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#logo-mark"/></svg></span><div class="caption">128 px</div></div>
+    <div><span class="logo l48"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#logo-mark"/></svg></span><div class="caption">48 px</div></div>
+    <div><span class="logo l16"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#logo-mark"/></svg></span><div class="caption">16 px</div></div>
+    <div>
+      <span class="toolbar-demo"><i class="fake"></i><span class="logo l16"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#logo-mark"/></svg></span><i class="fake"></i></span>
+      <div class="caption">рядом с другими расширениями</div>
+    </div>
+    <div style="display:flex; align-items:center; gap:10px">
+      <span class="logo" style="width:36px;height:36px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#logo-mark"/></svg></span>
+      <span class="wordmark" style="font-size:24px">Metaphrast</span>
+    </div>
+  </div>
+  <p class="small muted" style="max-width:640px">Здесь и во всех макетах — знак, выбранный ниже.</p>
+
+  <h2>Знак: варианты</h2>
+  <p class="small muted" style="max-width:760px">Metaphrast — от греческого μεταφράστης, «переводчик».
+    Щёлкните по карточке (или нажмите 1–4), и этот знак появится во всех макетах ниже. Тема — клавиша T.</p>
+  <div class="marks">
+    <div class="mark-card" data-mark="logo-m2" tabindex="0" role="button" aria-label="Показать знак 1 во всех макетах">
+      <h3>1. «М» из двух половин — отклонён: похож на значок Gmail</h3>
+      <div class="row">
+        <span class="logo l96"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#logo-m2"/></svg></span>
+        <span class="logo l48"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#logo-m2"/></svg></span>
+        <span class="logo l16"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#logo-m2"/></svg></span>
+      </div>
+      <span class="toolbar-demo" style="align-self:flex-start"><i class="fake"></i><span class="logo l16"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#logo-m2"/></svg></span><i class="fake"></i></span>
+      <p class="small muted">Монограмма: бледная половина — оригинал, белая — перевод. Строго и просто, хорошо видно в 16 px.</p>
+    </div>
+    <div class="mark-card" data-mark="logo-meander" tabindex="0" role="button" aria-label="Показать знак 2 во всех макетах">
+      <h3>2. Меандр — выбран</h3>
+      <div class="row">
+        <span class="logo l96"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#logo-meander"/></svg></span>
+        <span class="logo l48"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#logo-meander"/></svg></span>
+        <span class="logo l16"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#logo-meander"/></svg></span>
+      </div>
+      <span class="toolbar-demo" style="align-self:flex-start"><i class="fake"></i><span class="logo l16"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#logo-meander"/></svg></span><i class="fake"></i></span>
+      <p class="small muted">Греческий орнамент «ключ» и строка под ним, как подстрочный перевод. Отсылка к греческому имени.</p>
+    </div>
+    <div class="mark-card" data-mark="logo-m-line" tabindex="0" role="button" aria-label="Показать знак 3 во всех макетах">
+      <h3>3. «М» над строкой</h3>
+      <div class="row">
+        <span class="logo l96"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#logo-m-line"/></svg></span>
+        <span class="logo l48"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#logo-m-line"/></svg></span>
+        <span class="logo l16"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#logo-m-line"/></svg></span>
+      </div>
+      <span class="toolbar-demo" style="align-self:flex-start"><i class="fake"></i><span class="logo l16"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#logo-m-line"/></svg></span><i class="fake"></i></span>
+      <p class="small muted">Буква названия и подстрочник под ней: текст и перевод строкой ниже.</p>
+    </div>
+    <div class="mark-card" data-mark="logo-nib" tabindex="0" role="button" aria-label="Показать знак 4 во всех макетах">
+      <h3>4. Перо</h3>
+      <div class="row">
+        <span class="logo l96"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#logo-nib"/></svg></span>
+        <span class="logo l48"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#logo-nib"/></svg></span>
+        <span class="logo l16"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#logo-nib"/></svg></span>
+      </div>
+      <span class="toolbar-demo" style="align-self:flex-start"><i class="fake"></i><span class="logo l16"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#logo-nib"/></svg></span><i class="fake"></i></span>
+      <p class="small muted">Симеон Метафраст был писателем. Половины пера — оригинал и перевод. Минус: перо часто встречается у редакторов текста.</p>
+    </div>
+  </div>
+
+  <h2>Окно расширения (попап): до перевода · идёт перевод · переведено</h2>
+  <div class="row">
+
+    <!-- Попап: до перевода -->
+    <div>
+      <div class="frame popup">
+        <div class="head">
+          <span class="logo"><svg viewBox="0 0 24 24"><use href="#logo-mark"/></svg></span>
+          <span class="wordmark">Metaphrast</span>
+          <span class="status"><i class="dot"></i>hy-mt3-7b</span>
+          <button class="icon-btn" title="Настройки"><svg><use href="#i-gear"/></svg></button>
+        </div>
+        <div class="body">
+          <div class="langs"><span class="from">Английский</span><svg><use href="#i-arrow"/></svg><span class="select" style="min-width:130px">Русский <svg><use href="#i-chevron"/></svg></span></div>
+          <button class="btn primary big"><svg><use href="#i-translate"/></svg>Перевести страницу</button>
+          <div class="line"><span>Показ</span><div class="seg"><button class="on">Вместо оригинала</button><button>Рядом</button></div></div>
+          <div class="line"><span>Стиль</span><div class="seg"><button class="on">Обычный</button><button>Худож.</button><button>Точный</button></div></div>
+        </div>
+        <div class="tools">
+          <button class="tool" aria-disabled="true" title="На странице нет видео"><svg><use href="#i-cc"/></svg>Субтитры</button>
+          <button class="tool"><svg><use href="#i-book"/></svg>Изучение</button>
+          <button class="tool" aria-disabled="true" title="Только для японского и китайского"><span class="glyph">あ</span>Чтения</button>
+          <button class="tool"><svg><use href="#i-chat"/></svg>Помощник</button>
+        </div>
+      </div>
+      <div class="caption">Одно главное действие; инструменты всегда на своих местах</div>
+    </div>
+
+    <!-- Попап: идёт перевод -->
+    <div>
+      <div class="frame popup">
+        <div class="head">
+          <span class="logo"><svg viewBox="0 0 24 24"><use href="#logo-mark"/></svg></span>
+          <span class="wordmark">Metaphrast</span>
+          <span class="status"><i class="dot"></i>hy-mt3-7b</span>
+          <button class="icon-btn"><svg><use href="#i-gear"/></svg></button>
+        </div>
+        <div class="body">
+          <div class="langs"><span class="from">Английский</span><svg><use href="#i-arrow"/></svg><span class="select" style="min-width:130px">Русский <svg><use href="#i-chevron"/></svg></span></div>
+          <button class="btn big" style="border-color:var(--danger); color:var(--danger)"><svg><use href="#i-stop"/></svg>Стоп</button>
+          <div class="prog"><div class="progress"><i></i></div><div class="meta"><span>41 из 60 абзацев</span><span>0:12</span></div></div>
+          <div class="line"><span>Показ</span><div class="seg"><button class="on">Вместо оригинала</button><button>Рядом</button></div></div>
+          <div class="line"><span>Стиль</span><div class="seg"><button class="on">Обычный</button><button>Худож.</button><button>Точный</button></div></div>
+        </div>
+        <div class="tools">
+          <button class="tool on"><svg><use href="#i-cc"/></svg>Субтитры</button>
+          <button class="tool"><svg><use href="#i-book"/></svg>Изучение</button>
+          <button class="tool" aria-disabled="true"><span class="glyph">あ</span>Чтения</button>
+          <button class="tool"><svg><use href="#i-chat"/></svg>Помощник</button>
+        </div>
+      </div>
+      <div class="caption">Полоса хода; включённый инструмент подсвечен</div>
+    </div>
+
+    <!-- Попап: переведено -->
+    <div>
+      <div class="frame popup">
+        <div class="head">
+          <span class="logo"><svg viewBox="0 0 24 24"><use href="#logo-mark"/></svg></span>
+          <span class="wordmark">Metaphrast</span>
+          <span class="status"><i class="dot"></i>hy-mt3-7b</span>
+          <button class="icon-btn"><svg><use href="#i-gear"/></svg></button>
+        </div>
+        <div class="body">
+          <div class="langs"><span class="from">Английский</span><svg><use href="#i-arrow"/></svg><span class="select" style="min-width:130px">Русский <svg><use href="#i-chevron"/></svg></span></div>
+          <button class="btn big"><svg><use href="#i-eye"/></svg>Показать оригинал</button>
+          <div class="small muted" style="display:flex; align-items:center; gap:6px"><svg style="width:14px;height:14px;color:var(--success)"><use href="#i-check"/></svg>Переведено 60 абзацев за 0:18 · из кэша 12</div>
+          <div class="line"><span>Показ</span><div class="seg"><button>Вместо оригинала</button><button class="on">Рядом</button></div></div>
+          <div class="line"><span>Стиль</span><div class="seg"><button class="on">Обычный</button><button>Худож.</button><button>Точный</button></div></div>
+        </div>
+        <div class="tools">
+          <button class="tool"><svg><use href="#i-cc"/></svg>Субтитры</button>
+          <button class="tool on"><svg><use href="#i-book"/></svg>Изучение</button>
+          <button class="tool" aria-disabled="true"><span class="glyph">あ</span>Чтения</button>
+          <button class="tool"><svg><use href="#i-chat"/></svg>Помощник</button>
+        </div>
+      </div>
+      <div class="caption">Итог одной строкой; Alt+T переключает так же</div>
+    </div>
+  </div>
+
+  <h2>Настройки: разделы слева, сохранение сразу</h2>
+  <div class="frame options">
+    <nav>
+      <div class="brand"><span class="logo"><svg viewBox="0 0 24 24"><use href="#logo-mark"/></svg></span><span class="wordmark">Metaphrast</span></div>
+      <a href="#"><svg><use href="#i-plug"/></svg>Основное</a>
+      <a href="#" class="on"><svg><use href="#i-translate"/></svg>Перевод</a>
+      <a href="#"><svg><use href="#i-globe"/></svg>Сайты</a>
+      <a href="#"><svg><use href="#i-list"/></svg>Глоссарий</a>
+      <a href="#"><svg><use href="#i-cc"/></svg>YouTube</a>
+      <a href="#"><svg><use href="#i-chat"/></svg>Помощник</a>
+      <a href="#"><svg><use href="#i-book"/></svg>Изучение языка</a>
+      <a href="#"><svg><use href="#i-key"/></svg>Клавиши</a>
+      <div class="sep"></div>
+      <a href="#"><svg><use href="#i-sliders"/></svg>Для опытных</a>
+    </nav>
+    <main>
+      <h3>Перевод</h3>
+      <p class="lead">Как расширение переводит и показывает текст.</p>
+      <div class="card-group">
+        <div class="setting">
+          <div><div class="t">Стиль по умолчанию<span class="help" title="Для отдельного сайта — в окне расширения">?</span></div><div class="d">Художественный — для книг, точный — для документации</div></div>
+          <div class="seg"><button class="on">Обычный</button><button>Художественный</button><button>Точный</button></div>
+        </div>
+        <div class="setting">
+          <div><div class="t">Показ перевода</div><div class="d">Вместо оригинала или под ним</div></div>
+          <div class="seg"><button class="on">Вместо оригинала</button><button>Рядом</button></div>
+        </div>
+        <div class="setting">
+          <div><div class="t">Учитывать предыдущие абзацы<span class="help">?</span></div><div class="d">Сохраняются род, обращения и имена</div></div>
+          <label class="switch"><input type="checkbox" checked><span></span></label>
+        </div>
+        <div class="setting">
+          <div><div class="t">Глоссарий «ИИ и разработка»</div><div class="d">Промпт, токен, хук — одинаково на всех сайтах · <a href="#" style="color:var(--accent)">93 термина</a></div></div>
+          <label class="switch"><input type="checkbox" checked><span></span></label>
+        </div>
+        <div class="setting">
+          <div><div class="t">Оригинал у названий кнопок</div><div class="d">«Перейдите в <b>Настройки</b> (Settings)»</div></div>
+          <label class="switch"><input type="checkbox" checked><span></span></label>
+        </div>
+      </div>
+    </main>
+    <span class="saved"><svg><use href="#i-check"/></svg>Сохранено</span>
+  </div>
+  <div class="caption" style="text-align:left">Технические параметры (параллельные запросы, размер пачки, профиль модели) — в «Для опытных»</div>
+
+  <h2>Боковая панель · карточка на странице · субтитры</h2>
+  <div class="row">
+    <div class="frame panel">
+      <div class="phead">
+        <span class="logo"><svg viewBox="0 0 24 24"><use href="#logo-mark"/></svg></span>
+        <div class="seg"><button class="on">Помощник</button><button>Мои слова · 24</button></div>
+      </div>
+      <div class="chat">
+        <div class="chips">
+          <span class="chip"><svg style="width:14px;height:14px"><use href="#i-list"/></svg>Пересказать</span>
+          <span class="chip">Что тут произошло?</span>
+          <span class="chip">Объяснить проще</span>
+        </div>
+        <div class="bubble me">Что такое CLAUDE.md и зачем он нужен?</div>
+        <div class="bubble ai"><b>Коротко</b>Это файл с инструкциями для Claude Code в корне проекта. Claude читает его в начале каждой сессии.
+          <ul><li>держите файл коротким — длинный Claude соблюдает хуже;</li><li>правила, которые нужно выполнять всегда, — в хуки.</li></ul></div>
+      </div>
+      <div class="input">
+        <div class="box"><span class="ph">Вопрос по тексту страницы…</span><button class="send"><svg><use href="#i-send"/></svg></button></div>
+        <div class="row2"><div class="seg"><button class="on">Коротко</button><button>Подробно</button></div><button class="btn quiet">Очистить</button></div>
+      </div>
+    </div>
+
+    <div style="display:flex; flex-direction:column; gap:24px">
+      <div class="frame site">
+        <h4>Why long CLAUDE.md files backfire</h4>
+        <p>Every line competes with every other line for Claude's attention. The longer the file gets, the
+          more it competes with itself, and <mark>the less reliably Claude follows any single rule</mark>.</p>
+        <p class="tr">Каждая строка конкурирует с остальными за внимание Claude. Чем длиннее файл, тем сильнее он
+          конкурирует сам с собой.</p>
+        <div class="popcard">
+          <div class="ch"><span class="logo" style="width:18px;height:18px;border-radius:5px"><svg viewBox="0 0 24 24"><use href="#logo-mark"/></svg></span>Английский → Русский
+            <span class="sp"><button class="icon-btn" title="Копировать"><svg><use href="#i-copy"/></svg></button><button class="icon-btn" title="Закрыть"><svg><use href="#i-x"/></svg></button></span></div>
+          <div class="cb"><div class="orig">the less reliably Claude follows any single rule</div>тем менее надёжно Claude соблюдает каждое отдельное правило</div>
+        </div>
+      </div>
+      <div class="subs">
+        <div class="lines">
+          <span class="o">The leaner the file, the more of it Claude actually follows.</span><br>
+          <span class="t">Чем компактнее файл, тем большую его часть Claude действительно соблюдает.</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Иконки (простые линии 24×24, нарисованы для макета) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="logo-mark" viewBox="0 0 24 24">
+      <path d="M5 4.5h14a2.5 2.5 0 0 1 2.5 2.5v8a2.5 2.5 0 0 1-2.5 2.5h-7.2L7.4 21v-3.5H5A2.5 2.5 0 0 1 2.5 15V7A2.5 2.5 0 0 1 5 4.5z" fill="#fff"/>
+      <rect x="6" y="8.2" width="12" height="2.2" rx="1.1" fill="var(--logo-line)"/>
+      <rect x="6" y="12" width="8.5" height="2.2" rx="1.1" style="fill:var(--accent)"/>
+    </symbol>
+    <symbol id="logo-m2" viewBox="0 0 24 24">
+      <g fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M5 18.5V5.5l7 8.5" stroke="var(--logo-line)"/>
+        <path d="M12 14l7-8.5v13" stroke="#fff"/>
+      </g>
+    </symbol>
+    <symbol id="logo-meander" viewBox="0 0 24 24">
+      <path d="M5 15.5V4.5h14v9h-9V8.5h4.5" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="square"/>
+      <rect x="3.7" y="18" width="16.6" height="2.6" rx="1.3" fill="var(--logo-line)"/>
+    </symbol>
+    <symbol id="logo-m-line" viewBox="0 0 24 24">
+      <path d="M5.5 14V5l6.5 6.5L18.5 5v9" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="5" y="17" width="14" height="2.6" rx="1.3" fill="var(--logo-line)"/>
+    </symbol>
+    <symbol id="logo-nib" viewBox="0 0 24 24">
+      <path d="M12 3.5H8.4L6 11.6l6 9z" fill="var(--logo-line)"/>
+      <path d="M12 3.5h3.6l2.4 8.1-6 9z" fill="#fff"/>
+      <path d="M12 20.3v-7.2" stroke="var(--logo-bg)" stroke-width="1.4" stroke-linecap="round"/>
+      <circle cx="12" cy="11.6" r="1.7" style="fill:var(--logo-bg)"/>
+    </symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></symbol>
+    <symbol id="i-translate" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h9M8.5 3v2M6 5c.8 3 3 5.5 6 7M11 5c-.8 3.5-3.2 6.5-7 8"/><path d="M13 21l4-9 4 9M14.5 18h5"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-cc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10.5 10.2a2.3 2.3 0 1 0 0 3.6M17 10.2a2.3 2.3 0 1 0 0 3.6"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5zM12 6.5v13"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 15a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 12.5h5"/></symbol>
+    <symbol id="i-plug" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M8 14h8"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8.5" y="8.5" width="12" height="12" rx="2"/><path d="M15.5 8.5V5.5a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h3"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  </defs>
+</svg>
+
+<script>
+  // Переключатели варианта и темы (только для этой страницы макетов).
+  const stage = document.getElementById('stage');
+  const set = (attr, value) => {
+    stage.dataset[attr] = value;
+    for (const b of document.querySelectorAll(`[data-set-${attr}]`)) b.setAttribute('aria-pressed', String(b.dataset[`set${attr[0].toUpperCase()}${attr.slice(1)}`] === value));
+  };
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-set-variant], button[data-set-theme]');
+    if (!b) return;
+    if (b.dataset.setVariant) set('variant', b.dataset.setVariant);
+    if (b.dataset.setTheme) set('theme', b.dataset.setTheme);
+  });
+  // Выбранный знак подставляется в #logo-mark, который используют все макеты.
+  const pickMark = (id) => {
+    const src = document.getElementById(id);
+    const dst = document.getElementById('logo-mark');
+    if (!src || !dst) return;
+    dst.replaceChildren(...[...src.childNodes].map((n) => n.cloneNode(true)));
+    for (const c of document.querySelectorAll('.mark-card[data-mark]')) c.classList.toggle('picked', c.dataset.mark === id);
+  };
+  document.addEventListener('click', (e) => {
+    const c = e.target.closest('.mark-card[data-mark]');
+    if (c) pickMark(c.dataset.mark);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (/^[1-4]$/.test(e.key)) pickMark(document.querySelectorAll('.mark-card[data-mark]')[Number(e.key) - 1].dataset.mark);
+    if (e.key === 't' || e.key === 'T' || e.key === 'е' || e.key === 'Е') set('theme', stage.dataset.theme === 'light' ? 'dark' : 'light');
+  });
+  const params = new URLSearchParams(location.search);
+  if (params.get('variant')) set('variant', params.get('variant'));
+  if (params.get('theme')) set('theme', params.get('theme'));
+  pickMark(params.get('mark') || 'logo-meander');
+</script>
+</body>
+</html>

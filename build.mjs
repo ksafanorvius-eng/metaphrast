@@ -18,6 +18,9 @@ const staticFiles = [
   ['src/options/options.html', 'options.html'],
   ['src/sidepanel/sidepanel.html', 'sidepanel.html'],
   ['src/content/styles.css', 'content.css'],
+  ['src/shared/ui.css', 'ui.css'],
+  // Иконки расширения (ROADMAP шаг 10): PNG делает npm run icons из icons/*.svg.
+  ...[16, 32, 48, 128].map((s) => [`icons/icon-${s}.png`, `icons/icon-${s}.png`]),
 ];
 
 /**
@@ -39,7 +42,7 @@ async function copyDictionaries() {
 }
 
 async function copyStatic() {
-  await mkdir(outdir, { recursive: true });
+  await mkdir(`${outdir}/icons`, { recursive: true });
   await Promise.all(staticFiles.map(([from, to]) => copyFile(from, `${outdir}/${to}`)));
 }
 
