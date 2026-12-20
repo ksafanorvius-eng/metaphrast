@@ -12,14 +12,23 @@
  * Результат: docs/images/*.png и docs/images/demo.gif (нужен ffmpeg в PATH или в FFMPEG).
  * Черновые файлы (копия сборки, кадры гифки) — bench-out/showcase/.
  */
-import { chromium, expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { chromium, expect, test, type Browser, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { startMockServer, type MockServer } from '../../tests/mock-server/server.ts';
-import type { ProgressMessage, RequestMessage } from '../../src/shared/messages.ts';
-import type { TranslationProgress } from '../../src/shared/types.ts';
+import {
+  checkServer,
+  openSession,
+  prepareExtension,
+  record,
+  settled,
+  sleep,
+  waitFor,
+  waitTranslated,
+  type Session,
+  type TimedFrame,
+} from './shared.ts';
 
 const DIST = fileURLToPath(new URL('../../dist', import.meta.url));
 const EXTENSION = fileURLToPath(new URL('../../bench-out/showcase/ext', import.meta.url));
@@ -45,51 +54,12 @@ const SITES: Record<string, string> = {
 };
 const ARTICLE = 'https://fieldnotes.blog/quiet-return-of-the-desk-computer';
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-async function waitFor(check: () => Promise<boolean>, timeoutMs: number, what: string): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (await check()) return;
-    await sleep(200);
-  }
-  throw new Error(`Не дождались: ${what}`);
-}
-
-/** Ждёт, пока текст непустой и не меняется quietMs (модель дописала ответ). */
-async function settled(read: () => Promise<string>, what: string, quietMs = 2000, timeoutMs = 180_000): Promise<string> {
-  const deadline = Date.now() + timeoutMs;
-  let last = '';
-  let since = Date.now();
-  while (Date.now() < deadline) {
-    const text = (await read()).trim();
-    if (text !== last) {
-      last = text;
-      since = Date.now();
-    } else if (text && Date.now() - since >= quietMs) {
-      return text;
-    }
-    await sleep(200);
-  }
-  throw new Error(`Не дождались: ${what} (последнее: «${last.slice(0, 80)}»)`);
-}
-
 let pages: MockServer;
 let composer: Browser;
 
 test.beforeAll(async () => {
-  if (!existsSync(`${DIST}/manifest.json`)) throw new Error('Нет сборки dist/: запустите npm run build');
-  await rm(EXTENSION, { recursive: true, force: true });
-  await cp(DIST, EXTENSION, { recursive: true });
-  const manifest = JSON.parse(await readFile(`${EXTENSION}/manifest.json`, 'utf8')) as { host_permissions: string[] };
-  manifest.host_permissions.push('<all_urls>');
-  await writeFile(`${EXTENSION}/manifest.json`, JSON.stringify(manifest, null, 2));
-  const models = await fetch(`${SERVER}/models`)
-    .then((r) => r.json() as Promise<{ data?: { id: string }[] }>)
-    .catch(() => null);
-  if (!models) throw new Error(`Сервер модели не отвечает: ${SERVER}. Запустите LM Studio (или задайте SHOWCASE_SERVER).`);
-  const ids = (models.data ?? []).map((m) => m.id);
-  if (!ids.includes(MODEL)) throw new Error(`На сервере нет модели ${MODEL}. Есть: ${ids.join(', ')}. Задайте SHOWCASE_MODEL.`);
+  await prepareExtension(DIST, EXTENSION);
+  await checkServer(SERVER, MODEL);
   pages = await startMockServer(0);
   composer = await chromium.launch({ channel: 'chromium' });
   await mkdir(OUT, { recursive: true });
@@ -101,82 +71,11 @@ test.afterAll(async () => {
   await pages?.close();
 });
 
-interface Session {
-  context: BrowserContext;
-  page: Page;
-  extensionId: string;
-  tabId: number;
-  send: (message: RequestMessage) => Promise<unknown>;
-  progress: () => Promise<TranslationProgress | null>;
-}
-
-async function open(
+function open(
   address: string,
   { settings = {}, viewport = VIEW }: { settings?: Record<string, unknown>; viewport?: typeof VIEW } = {},
 ): Promise<Session> {
-  const context = await chromium.launchPersistentContext('', {
-    channel: 'chromium',
-    headless: true,
-    viewport,
-    args: [`--disable-extensions-except=${EXTENSION}`, `--load-extension=${EXTENSION}`],
-  });
-  const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
-  const extensionId = new URL(worker.url()).host;
-  await worker.evaluate(
-    async (values) => {
-      await chrome.storage.sync.set(values);
-    },
-    {
-      serverUrl: SERVER,
-      model: MODEL,
-      profile: '',
-      cacheEnabled: false,
-      targetLang: 'ru',
-      uiLanguage: 'en',
-      ...settings,
-    },
-  );
-  // Вымышленные адреса: страница — из tests/fixtures/showcase, остальное (дорожка субтитров) — с мок-сервера.
-  await context.route(/^https:\/\/(fieldnotes\.blog|streamline\.video|yasashii\.example)\//, async (route) => {
-    const url = new URL(route.request().url());
-    const file = SITES[`${url.origin}${url.pathname}`];
-    const response = await fetch(file ? `${pages.url}/fixtures/showcase/${file}` : `${pages.url}${url.pathname}${url.search}`);
-    await route.fulfill({
-      status: response.status,
-      contentType: response.headers.get('content-type') ?? 'text/html; charset=utf-8',
-      body: Buffer.from(await response.arrayBuffer()),
-    });
-  });
-  const page = await context.newPage();
-  await page.goto(address);
-  const control = await context.newPage();
-  await control.goto(`chrome-extension://${extensionId}/options.html`);
-  const tabId = await control.evaluate(async (url) => (await chrome.tabs.query({ url }))[0]?.id ?? -1, page.url());
-  const send = (message: RequestMessage) => control.evaluate((m) => chrome.runtime.sendMessage(m), message);
-  const progress = async () => ((await send({ type: 'get-progress', tabId })) as ProgressMessage | undefined)?.progress ?? null;
-  await page.bringToFront();
-  return { context, page, extensionId, tabId, send, progress };
-}
-
-async function waitTranslated(s: Session): Promise<void> {
-  let stableSince = 0;
-  let lastDone = -1;
-  await waitFor(
-    async () => {
-      const p = await s.progress();
-      if (p?.lastError) throw new Error(`Ошибка перевода: ${p.lastError}`);
-      const finished = !!p && p.total > 0 && p.pending === 0 && p.done + p.failed >= p.total;
-      if (!finished || p.done !== lastDone) {
-        lastDone = p?.done ?? -1;
-        stableSince = 0;
-        return false;
-      }
-      stableSince ||= Date.now();
-      return Date.now() - stableSince > 1500;
-    },
-    240_000,
-    'перевод страницы',
-  );
+  return openSession(address, { extension: EXTENSION, pages, sites: SITES, server: SERVER, model: MODEL, viewport, settings });
 }
 
 /** Попап расширения для вкладки s.page, как он выглядит после щелчка по значку. */
@@ -290,33 +189,13 @@ async function compose(frame: Frame): Promise<void> {
   await page.close();
 }
 
-/** Кадр гифки: снимок страницы и когда он сделан. */
-interface GifFrame {
-  png: Buffer;
-  at: number;
-}
-
-/**
- * Снимает страницу подряд, пока until() не вернёт true, и ещё tailMs после этого.
- * Снимки, а не видео Playwright: видео в этом режиме пишется с полями и не во весь кадр.
- */
-async function record(page: Page, until: () => Promise<boolean>, tailMs: number): Promise<GifFrame[]> {
-  const frames: GifFrame[] = [];
-  let doneAt = 0;
-  while (!doneAt || Date.now() - doneAt < tailMs) {
-    frames.push({ png: await page.screenshot(), at: Date.now() });
-    if (!doneAt && (await until())) doneAt = Date.now();
-  }
-  return frames;
-}
-
 /**
  * Кадры → гифка шириной 840, ускоренная в speed раз: ожидание модели в реальном времени слишком длинное
  * для гифки, README говорит об ускорении. Длительность кадра — до следующего снимка; одинаковые кадры подряд
  * сливаются, и такая пауза (пока модель переводит то, чего не видно) длится не больше maxStillMs. Последний
  * кадр держится holdMs.
  */
-async function makeGif(frames: GifFrame[], speed: number, out: string, maxStillMs = 1200, holdMs = 2500): Promise<void> {
+async function makeGif(frames: TimedFrame[], speed: number, out: string, maxStillMs = 1200, holdMs = 2500): Promise<void> {
   const dir = `${DRAFT}/gif`;
   await rm(dir, { recursive: true, force: true });
   await mkdir(dir, { recursive: true });

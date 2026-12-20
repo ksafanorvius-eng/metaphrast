@@ -5,6 +5,6 @@
     "types": ["node", "chrome"]
   },
   "include": ["."],
-  // Витрина — сценарий Playwright, проверяется в tsconfig.node.json.
-  "exclude": ["showcase"]
+  // Витрина и ролики — сценарии Playwright, проверяются в tsconfig.node.json.
+  "exclude": ["showcase", "promo"]
 }
